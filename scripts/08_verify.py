@@ -103,7 +103,7 @@ if "--fast" not in sys.argv:
     from mathutils.bvhtree import BVHTree
     def quads(o, d_):
         e_ = o.evaluated_get(d_); me_ = e_.to_mesh(); ls_ = np.empty(len(me_.loops), np.int32); me_.loops.foreach_get("vertex_index", ls_); k_ = np.empty(len(me_.polygons), np.int32); me_.polygons.foreach_get("loop_total", k_); e_.to_mesh_clear(); return ls_.reshape(-1, 4) if len(ls_) and (k_ == 4).all() else None
-    for nm, fr, gn in (("S4_Traverse", (20, 70), ("Mare", "rack")), ("S5_Rim", (1, 40, 80, 108), ("Mare", "Pit", "rack")), ("S7_Cave", (20, 60, 95), ("LavaTube",))):
+    for nm, fr, gn in (("S4_Traverse", (20, 70), ("Mare", "rack")), ("S5_Rim", (1, 40, 80, 108), ("Mare", "Pit", "rack")), ("S6_Descent", (), ()), ("S7_Cave", (20, 60, 95), ("LavaTube",))):
         sc_ = F.BUILD[nm](1.); bpy.context.window.scene = sc_; wh = [o for o in sc_.objects if o.type == "MESH" and "heel" in o.name]; gr_ = [o for o in sc_.objects if o.type == "MESH" and any(k_ in o.name for k_ in gn) and "Rock" not in o.name and "heel" not in o.name]; gaps = []
         for f_ in fr:
             sc_.frame_set(f_); d_ = bpy.context.evaluated_depsgraph_get(); W_ = {o.name: (lambda c_: c_[np.argsort(c_[:, 2])[:2500]])(verts(o, d_)) for o in wh}; al = np.concatenate(list(W_.values())); lo_, hi_ = al.min(0) - .3, al.max(0) + .3; top_ = {k_: np.full(len(c_), -1e9) for k_, c_ in W_.items()}
@@ -118,7 +118,12 @@ if "--fast" not in sys.argv:
                         h_ = bv.ray_cast(Vector((p_[0], p_[1], p_[2] + .5)), Vector((0, 0, -1)))
                         if h_[0]: top_[k_][i_] = max(top_[k_][i_], h_[0].z)
             gaps += [float((c_[:, 2] - top_[k_]).min()) for k_, c_ in W_.items()]
-        check("Contact", f"{nm}: lowest point of every wheel against the soil, frames {', '.join(map(str, fr))}", "touching, pressed in by up to 20 mm", f"{-max(gaps) * 1000:.0f} to {-min(gaps) * 1000:.0f} mm deep, {len(gaps)} wheel positions", len(gaps) > 0 and -.020 <= min(gaps) and max(gaps) <= .0005); bpy.data.scenes.remove(sc_)
+        if fr: check("Contact", f"{nm}: lowest point of every wheel against the soil, frames {', '.join(map(str, fr))}", "touching, pressed in by up to 20 mm", f"{-max(gaps) * 1000:.0f} to {-min(gaps) * 1000:.0f} mm deep, {len(gaps)} wheel positions", len(gaps) > 0 and -.020 <= min(gaps) and max(gaps) <= .0005)
+        te_, ex_ = (next((o for o in sc_.objects if o.name.endswith(k_)), None) for k_ in ("_Tether", "_TetherExit")); off = []
+        for f_ in range(1, F.SHOTS[nm] + 1, 3) if nm in ("S5_Rim", "S6_Descent", "S7_Cave") else ():
+            sc_.frame_set(f_); d_ = bpy.context.evaluated_depsgraph_get(); off.append(float(np.linalg.norm(verts(te_, d_) - np.array(ex_.evaluated_get(d_).matrix_world.translation), axis=1).min()))
+        if off: check("Tether", f"{nm}: the line ends at the guide of the moving descender, every third frame", "gap up to 3 mm", f"{max(off) * 1000:.1f} mm at most, {len(off)} frames", max(off) <= .003)
+        bpy.data.scenes.remove(sc_)
 print(f"{sum(r_[4] for r_ in rows)}/{len(rows)} checks pass, {time.time() - T0:.0f}s")
 rep = next((a_ for a_ in sys.argv[1:] if a_.endswith(".md")), None)
 if rep:

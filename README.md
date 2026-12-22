@@ -15,7 +15,7 @@ No stock models, textures or footage.
 | 2 | `S2_Arrival` | Airbags hit, bounce and throw ballistic dust | 123–240 |
 | 3 | `S3_Opening` | Petals open and uncover the stowed rovers | 231–360 |
 | 4 | `S4_Traverse` | Wheel-level drive toward the pit | 361–456 |
-| 5 | `S5_Rim` | Crane up at the tether station as the descender leaves | 449–558 |
+| 5 | `S5_Rim` | Crane up at the tether station as the descender drives over the edge | 449–558 |
 | 6 | `S6_Descent` | Descent on the layered basalt wall | 549–634 |
 | 7 | `S7_Cave` | The descender switches its lamp on, the only light in the tube | 623–720 |
 
@@ -40,13 +40,15 @@ Blender **4.5 LTS**. The master `.blend` has all maps and the sound packed insid
 ## Accuracy
 
 [`VERIFICATION.md`](VERIFICATION.md) lists every number that can be measured in the scenes next to its target: rover envelope,
-petal angles, tether length on the drum, pit dimensions, sun position for the site's latitude, gravity, cave width and
-lighting. Rebuild it with `python scripts/08_verify.py VERIFICATION.md`.
+petal angles, tether length on the drum, where the tether ends, wheel contact with the soil, pit dimensions, sun position for
+the site's latitude, gravity, dust trajectories, cave width and lighting. Rebuild it with `python scripts/08_verify.py VERIFICATION.md`.
 
 Known differences from the documents:
 
 * The descender's lamp cone is 60°, wider than the plan's suggested starting value of 35°, so the beam covers the floor ahead.
 * The terrain PDF's undulation formula gives a one-sided offset. It was re-centred so the plain varies by about ±3 m as its text asks.
+* Craters smaller than about 6 m are real hollows in the ground of `S5_Rim`. In `S1`–`S4` they are only shaded on (bump), so the ground there is
+  flatter than the real mare. The larger craters, the pit and the stones are geometry in every shot.
 * Mass (10 kg limit), anchoring force, landing survival and actuator ratings cannot be judged from a visual model.
 
 ## Rebuild from scratch
