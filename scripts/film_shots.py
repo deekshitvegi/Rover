@@ -9,7 +9,7 @@ from film_env import GN, MT, META
 FPS = 24
 SHOTS = {"S1_Abyss": 130, "S2_Arrival": 118, "S3_Opening": 130, "S4_Traverse": 96, "S5_Rim": 110, "S6_Descent": 86, "S7_Cave": 98}
 TRAVERSE_AZ = 278.0                              # S4 traverse, on the western approach: driving into the morning sun, raking light
-EXPOSURE = dict.fromkeys(SHOTS, .45); EXPOSURE.update(S1_Abyss=.95, S2_Arrival=.70, S5_Rim=.52, S7_Cave=.80)      # stops, applied in colour management
+EXPOSURE = dict.fromkeys(SHOTS, .45); EXPOSURE.update(S1_Abyss=.80, S2_Arrival=.70, S5_Rim=.52, S7_Cave=.80)      # stops, applied in colour management
 SUN = dict(S1_Abyss=22.0, S2_Arrival=22.0, S3_Opening=22.4, S4_Traverse=23.0, S5_Rim=28.0, S6_Descent=28.4)      # one lunar morning: the sun climbs 0.5 deg an hour, azimuth follows from latitude
 RIM_AZ, RIM_R = 335.0, 72.9                      # tether station on the north-western rim: level, sunlit ground, and its wall gets raking morning sun
 polar = lambda az, r: Vector((math.sin(math.radians(az)) * r, math.cos(math.radians(az)) * r, 0))
