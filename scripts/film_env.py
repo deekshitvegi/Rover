@@ -399,8 +399,8 @@ def regolith(T, uv):
     gm = T.math("SUBTRACT", 1.0, T.attr("geo_meso")); rest = T.math("SUBTRACT", T.math("MULTIPLY", micro, rng_of("micro_h")), T.math("MULTIPLY", T.math("MULTIPLY", T.tex("micro_lo_h", uv), rng_of("micro_lo_h")), T.attr("geo_micro"))); gd = T.math("MULTIPLY", T.math("SUBTRACT", 1.0, T.attr("geo_mid")), nmid)
     n = T.bump(T.math("MULTIPLY", T.tex("meso_h", T.vec("ADD", uv, (118., 301., 0))), gm), rng_of("meso_h"))
     n = T.bump(T.math("MULTIPLY", mid, gd), rng_of("micro_h") * MID * 1.35, n)
-    n = T.bump(T.math("MULTIPLY", rest, near), 1.7, n, 1.)                                 # only what the mesh could not carry
-    n = T.bump(T.math("MULTIPLY", T.tex("grain_h", uv), near), rng_of("grain_h") * 1.8, n, .8)
+    n = T.bump(T.math("MULTIPLY", rest, near), 1.0, n, .9)                                 # only what the mesh could not carry
+    n = T.bump(T.math("MULTIPLY", T.tex("grain_h", uv), near), rng_of("grain_h"), n, .55)
     return col, n
 
 
