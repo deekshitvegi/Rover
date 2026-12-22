@@ -547,7 +547,7 @@ def tube_group():
     sq = lambda v, e: T.mul(T.math("SIGN", v), T.math("POWER", T.math("ABSOLUTE", v), e))
     x = T.mul(sq(ca, .85), I["Half Width"], k); z = T.mul(sq(sa, .8), I["Height"], .5, k)
     # solidified-flow benches on the walls, breakdown floor
-    bench = T.mul(T.math("PINGPONG", T.math("ADD", T.mul(z, 1.35), T.mul(wob, 1.2)), .5), T.maprange(z, 1.6, .2, 0, 1), T.maprange(T.math("ABSOLUTE", ca), .10, .40, 0, 1), .55)          # none on the floor, where the two edges of the tube meet
+    bench = T.mul(T.math("PINGPONG", T.math("ADD", T.mul(z, 1.35), T.mul(wob, 1.2)), .5), T.maprange(z, 1.6, .2, 0, 1), T.maprange(T.math("ABSOLUTE", ca), .10, .40, 0, 1), T.maprange(x, .8, 1.7, 1, 0), .55)          # none on the floor, where the two edges of the tube meet
     x = T.math("SUBTRACT", x, T.mul(T.math("SIGN", ca), bench))
     fl = -1.55; w2 = T.maprange(z, fl + .25, fl - .55, 0, 1, interp="SMOOTHSTEP"); g = T.store(g, "floor", w2)
     # the conduit is over 40 m wide and about 9 m high: beyond the rover's surroundings the section opens out fast, so the fine cells stay near the lamp
@@ -560,7 +560,7 @@ def tube_group():
     disp = T.vec("SCALE", T.node("GeometryNodeInputNormal"), scale=T.mul(T.add(T.mul(T.height("wall_h", uv), .30), T.mul(T.height("rock_h", T.vec("ADD", uv, (2.2, 5.1, 0)), scale=1.1), .80)), T.sub(1., fw)))
     g = T.node("GeometryNodeSetPosition", {"Geometry": g, "Offset": disp})
     q4 = T.xyz(T.pos()); g = T.node("GeometryNodeSetPosition", {"Geometry": g, "Position": T.cxyz(q4[0], q4[1], T.mix("FLOAT", fw, q4[2], zf))})
-    g = T.store(T.store(T.store(T.store(g, "geo_meso", 1.), "geo_micro", 0.9), "geo_mid", 1.), "npd", 0.); g = T.node("GeometryNodeSetMaterial", {"Geometry": T.node("GeometryNodeSetShadeSmooth", {0: g}), "Material": I["Material"]})
+    g = T.store(T.store(T.store(T.store(g, "geo_meso", 1.), "geo_micro", 0.9), "geo_mid", 1.), "npd", T.maprange(fw, .4, .6, 9., 0.)); g = T.node("GeometryNodeSetMaterial", {"Geometry": T.node("GeometryNodeSetShadeSmooth", {0: g}), "Material": I["Material"]})
     return T.finish(g)
 
 
@@ -605,13 +605,13 @@ def s7(q=1.0):
         for ff, vv in seq.items(): sk.value = vv; sk.keyframe_insert("value", frame=ff)
     for fc in t.data.shape_keys.animation_data.action.fcurves:
         for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
-    E.add_rocks(sc, tb, "Breakdown", 5.0, .03, .60, 0, 11.2, 9.4, 5, .3, 41); E.add_rocks(sc, tb, "Gravel", 240, .005, .030, 0, .6, 4.5, 3, .35, 42); E.add_rocks(sc, tb, "Cobbles", 11, .04, .16, -.1, .7, 5., 3, .3, 43, clear=1.35)
+    E.add_rocks(sc, tb, "Breakdown", 5.0, .03, .60, 0, 11.2, 9.4, 5, .3, 41, npd=1.); E.add_rocks(sc, tb, "Gravel", 240, .005, .030, 0, .6, 4.5, 3, .35, 42, npd=1.); E.add_rocks(sc, tb, "Cobbles", 11, .04, .16, -.1, .7, 5., 3, .3, 43, npd=1., clear=1.35)
     L = lamp(sc, D, 0., 60); E0 = 3000.; on = 18                                                   # the only light in the scene: DR lamp, 0.3 blend, cone opened from the plan's 35 deg starting value to 60 deg so the lit floor begins at the wheels. Before it is switched on the frame is black
     key(L.data, "energy", {1: 0., on: E0}, "CONSTANT")
     key(L, "rotation_euler", {1: math.radians(79), N: math.radians(80)}, index=0); key(L, "rotation_euler", {1: math.radians(-60), 34: math.radians(-60), 84: math.radians(-22), N: math.radians(-20)}, index=2)          # the lamp turns from the open conduit to the near wall
     D["led"].data = D["led"].data.copy(); D["led"].data.materials[0] = bpy.data.materials["HW_LED"]; D["led"].data.name = "DR_Lamp_Lit"; D["led"].hide_render = False; key(D["led"], "hide_render", {1: True, on: False}, "CONSTANT")
     z = G.z(-.25, 0); W = lambda u, v_, h: X0 + d * u + n * v_ + Vector((0, 0, z + h))
-    rig_cam(sc, 19, {1: W(-1.00, .34, .13), 40: W(-.96, .32, .14), N: W(-.36, .13, .20)}, {1: W(.65, .22, .18), 40: W(.70, .22, .17), N: W(1.50, .27, .09)}, fstop=8.0, focus=D["root"], shk=(.003, 28))      # low behind the descender: it is a silhouette against the rock that its own lamp picks out
+    rig_cam(sc, 19, {1: W(-1.00, .34, .13), 40: W(-.96, .32, .14), N: W(-.36, .13, .20)}, {1: W(.65, .16, .15), 40: W(.70, .15, .14), N: W(1.50, .08, .07)}, fstop=8.0, focus=D["root"], shk=(.003, 28))      # low behind the descender: it is a silhouette against the rock that its own lamp picks out
     return sc
 
 

@@ -115,7 +115,7 @@ def build_materials():
     # tension wrinkles: ridged, drawn out along the cloth, 2-6 cm apart; and soil picked up on earlier bounces
     wr = T.vec("ADD", T.vec("MULTIPLY", v, (7., 19., 11.)), T.vec("SCALE", T.node("ShaderNodeTexNoise", {"Vector": v, "Scale": 2.6, "Detail": 2.0}).outputs["Color"], scale=5.))
     ridge = lambda sc_, off: T.math("POWER", T.math("SUBTRACT", 1., T.math("ABSOLUTE", T.math("MULTIPLY", T.math("SUBTRACT", nse(T, T.vec("ADD", wr, (off, off, 0)), sc_, 2., .5), .5), 4.2)), clamp=True), 2.2)
-    n = T.bump(T.math("ADD", ridge(1., 0.), T.math("MULTIPLY", ridge(2.3, 9.), .45)), .0050, strength=.75)
+    n = T.bump(T.math("ADD", ridge(1., 0.), T.math("MULTIPLY", ridge(2.3, 9.), .45)), T.math("MULTIPLY_ADD", T.attr("slack"), .0044, .0006), strength=.75)          # pressure pulls the cloth smooth; gathered cloth keeps its folds
     n = T.bump(T.math("ADD", T.math("MULTIPLY", k2, .7), T.math("MULTIPLY", weave, .04)), .0035, n)
     soil_ = T.math("MULTIPLY", T.maprange(T.math("ADD", nse(T, T.vec("ADD", v, (4.4, 1.9, 7.7)), 1.7, 3., .55), T.math("MULTIPLY", T.math("SUBTRACT", k2, .5), .55)), .47, .66, 0, .74), T.math("SUBTRACT", 1., T.math("MULTIPLY", crease, .6)))
     base = T.mix("RGBA", soil_, base, c4(.112, .104, .095)).outputs[2]
@@ -653,4 +653,4 @@ def retracted_bag(i, puff=1.55, straps=True):
         for k in range(len(c) - 1):
             for j in range(3): q = [b + k * 4 + j, b + k * 4 + j + 1, b + k * 4 + j + 5, b + k * 4 + j + 4]; fs += [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]
     vs, fs = np.array(vs).reshape(-1, 3), np.array(fs, int).reshape(-1, 3); V = np.concatenate([v, vs]); F = np.concatenate([f, fs]); z = np.zeros(len(vs)); g = lambda k: np.concatenate([d[k], z])
-    return _mesh(name, V, F, ["HW_Airbag", "HW_Webbing"], dict(seam=g("seam") * .8, stitch=g("stitch"), crease=np.concatenate([np.exp(-d["v"][:, 2] / .012) * .8, z]), rest=np.concatenate([d["rest"], vs])), np.r_[np.zeros(len(f), np.int32), np.ones(len(fs), np.int32)])
+    return _mesh(name, V, F, ["HW_Airbag", "HW_Webbing"], dict(slack=np.ones(len(V), np.float32), seam=g("seam") * .8, stitch=g("stitch"), crease=np.concatenate([np.exp(-d["v"][:, 2] / .012) * .8, z]), rest=np.concatenate([d["rest"], vs])), np.r_[np.zeros(len(f), np.int32), np.ones(len(fs), np.int32)])

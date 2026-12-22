@@ -49,7 +49,8 @@ def group():
     gb = N.new("CompositorNodeFilter"); gb.filter_type = "SOFTEN"; L.new(t.outputs["Value"], next(i for i in gb.inputs if i.name == "Image"))
     gr = m("ADD", m("MULTIPLY", m("SUBTRACT", gb.outputs[0], .5), LOOK["grain"] * 2.4), 1.0)
     mx = N.new("CompositorNodeMixRGB"); mx.blend_type = "MULTIPLY"; mx.inputs[0].default_value = 1.0
-    L.new(cb.outputs[0], mx.inputs[1]); L.new(m("MULTIPLY", vg, gr), mx.inputs[2]); L.new(mx.outputs[0], go.inputs[0])
+    L.new(cb.outputs[0], mx.inputs[1]); L.new(m("MULTIPLY", vg, gr), mx.inputs[2]); zc = N.new("CompositorNodeScale"); zc.space = "RELATIVE"; zc.inputs["X"].default_value = 1.002; zc.inputs["Y"].default_value = 1.004          # trims the empty pixel along the frame edge
+    L.new(mx.outputs[0], zc.inputs["Image"]); L.new(zc.outputs[0], go.inputs[0])
     for i, n in enumerate(N): n.location = (240 * i, 0 if i % 2 else -260)
     return g
 

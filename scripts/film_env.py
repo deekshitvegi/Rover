@@ -344,7 +344,7 @@ def scatter_group():
     dens = T.mul(I["Density"], T.maprange(T.math("DIVIDE", d, I["Radius"]), .35, 1.0, 1, 0, interp="SMOOTHSTEP"))
     clump = T.node("ShaderNodeTexNoise", {"Vector": T.vec("SCALE", p, scale=T.math("DIVIDE", 4.0, I["Radius"])), "Scale": 1.5, "Detail": 4.0}).outputs[0]
     dens = T.mul(dens, T.maprange(clump, .42, .66, .03, 3.0))
-    dens = T.mul(dens, T.math("LESS_THAN", T.named("npd"), I["NPD Max"]), T.math("GREATER_THAN", d, I["Clear Radius"]))
+    dens = T.mul(dens, T.math("LESS_THAN", T.named("npd"), I["NPD Max"]), T.math("GREATER_THAN", d, I["Clear Radius"]), T.math("GREATER_THAN", T.math("ABSOLUTE", T.xyz(T.node("GeometryNodeInputNormal").outputs[0])[2]), .70))          # nothing loose rests on a slope over 45 deg
     pts = T.node("GeometryNodeDistributePointsOnFaces", {"Mesh": surf, "Density": dens, "Seed": I["Seed"]}, distribute_method="RANDOM")
     seed = lambda k: T.math("ADD", I["Seed"], float(k))
     rv = T.out(T.node("FunctionNodeRandomValue", {"Seed": seed(3)}, data_type="FLOAT"), "Value")
