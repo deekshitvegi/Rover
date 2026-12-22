@@ -50,7 +50,7 @@ def build_materials():
     def obj(T): return T.node("ShaderNodeTexCoord").outputs["Object"]
     def nse(T, v, s, d=4., r=.55): return T.node("ShaderNodeTexNoise", {"Vector": v, "Scale": s, "Detail": d, "Roughness": r}).outputs[0]
 
-    for name, col, r0, r1, dust in (("HW_WheelAlloy", (.175, .170, .165), .34, .58, .74), ("HW_WheelCleat", (.215, .205, .195), .30, .55, .70), ("HW_Aluminium", (.42, .425, .435), .26, .48, .55), ("HW_Alodine", (.34, .27, .115), .30, .50, .45), ("HW_Titanium", (.27, .255, .24), .32, .55, .60), ("HW_DarkAnodised", (.045, .047, .052), .30, .5, .45)):
+    for name, col, r0, r1, dust in (("HW_WheelAlloy", (.175, .170, .165), .34, .58, .74), ("HW_WheelCleat", (.215, .205, .195), .30, .55, .70), ("HW_Aluminium", (.24, .242, .247), .42, .62, .74), ("HW_Alodine", (.34, .27, .115), .30, .50, .45), ("HW_Titanium", (.27, .255, .24), .32, .55, .60), ("HW_DarkAnodised", (.045, .047, .052), .30, .5, .45)):
         T = MT(name); v = obj(T)
         s = nse(T, T.vec("MULTIPLY", v, (18, 420, 420)), 1.0, 3.0)          # machining marks
         k = nse(T, v, 30, 6, .65)
@@ -58,7 +58,10 @@ def build_materials():
         T.done(dusty(T, P(T, col=c4(*col), metal=1.0, rough=rough, n=T.bump(s, .00012, strength=.5)), dust, .55, base=.16 if "Wheel" in name else 0., tone=(.082, .076, .069) if "Wheel" in name else (.125, .117, .108)))
 
     T = MT("HW_WhitePaint"); v = obj(T); k = nse(T, v, 60, 6, .7)
-    T.done(dusty(T, P(T, col=T.mix("RGBA", T.maprange(k, .35, .75, 0, 1), c4(.37, .37, .36), c4(.27, .263, .25)).outputs[2], rough=.42, spec=.5, n=T.bump(k, .0002, strength=.4)), .5, .6))
+    T.done(dusty(T, P(T, col=T.mix("RGBA", T.maprange(k, .35, .75, 0, 1), c4(.225, .222, .215), c4(.155, .149, .140)).outputs[2], rough=.50, spec=.45, n=T.bump(k, .0002, strength=.4)), .58, .6))
+
+    T = MT("HW_FramePaint"); v = obj(T); k = nse(T, v, 45, 6, .7)             # thermal grey paint, chipped along the edges: no mirror glints on a 30 mm rail
+    T.done(dusty(T, P(T, col=T.mix("RGBA", T.maprange(k, .30, .70, 0, 1), c4(.150, .148, .144), c4(.095, .092, .086)).outputs[2], rough=.62, spec=.35, n=T.bump(k, .0004, strength=.6)), .62, .5))
 
     T = MT("HW_GoldMLI"); v = obj(T)                                        # crinkled aluminised Kapton
     w = T.mix("RGBA", .035, v, T.node("ShaderNodeTexNoise", {"Vector": v, "Scale": 22., "Detail": 3.}).outputs["Color"], blend="LINEAR_LIGHT").outputs[2]
@@ -109,7 +112,13 @@ def build_materials():
     base = T.mix("RGBA", T.maprange(k, .35, .68, 0, 1), c4(.300, .268, .214), c4(.200, .176, .140)).outputs[2]
     base = T.mix("RGBA", T.math("MULTIPLY", seam, .60), base, c4(.150, .124, .092)).outputs[2]
     base = T.mix("RGBA", T.math("MULTIPLY", crease, .55), base, c4(.085, .074, .060)).outputs[2]
-    n = T.bump(T.math("ADD", T.math("MULTIPLY", k2, .7), T.math("MULTIPLY", weave, .04)), .0035)
+    # tension wrinkles: ridged, drawn out along the cloth, 2-6 cm apart; and soil picked up on earlier bounces
+    wr = T.vec("ADD", T.vec("MULTIPLY", v, (7., 19., 11.)), T.vec("SCALE", T.node("ShaderNodeTexNoise", {"Vector": v, "Scale": 2.6, "Detail": 2.0}).outputs["Color"], scale=5.))
+    ridge = lambda sc_, off: T.math("POWER", T.math("SUBTRACT", 1., T.math("ABSOLUTE", T.math("MULTIPLY", T.math("SUBTRACT", nse(T, T.vec("ADD", wr, (off, off, 0)), sc_, 2., .5), .5), 4.2)), clamp=True), 2.2)
+    n = T.bump(T.math("ADD", ridge(1., 0.), T.math("MULTIPLY", ridge(2.3, 9.), .45)), .0050, strength=.75)
+    n = T.bump(T.math("ADD", T.math("MULTIPLY", k2, .7), T.math("MULTIPLY", weave, .04)), .0035, n)
+    soil_ = T.math("MULTIPLY", T.maprange(T.math("ADD", nse(T, T.vec("ADD", v, (4.4, 1.9, 7.7)), 1.7, 3., .55), T.math("MULTIPLY", T.math("SUBTRACT", k2, .5), .55)), .47, .66, 0, .74), T.math("SUBTRACT", 1., T.math("MULTIPLY", crease, .6)))
+    base = T.mix("RGBA", soil_, base, c4(.112, .104, .095)).outputs[2]
     st = T.math("GREATER_THAN", T.math("SINE", T.math("MULTIPLY", T.attr("stitch"), 700.)), .25)
     n = T.bump(T.math("MULTIPLY", seam, T.math("MULTIPLY_ADD", st, .5, .8)), .006, n)
     T.done(dusty(T, P(T, col=base, rough=.74, spec=.25, sheen=.25, n=n), .72, .30, coord=v, scale=2.2, splash=0.))
@@ -448,7 +457,13 @@ EGRESS_ANGLE = -2.6                                       # petal A lies down un
 def panel(name, coll, parent, solar=True, egress=False):
     """structural petal; +z = inner face. Isogrid sandwich, perimeter beam, solar strings, harness"""
     p = Part(name)
-    ring_prism(p, cut_tri(.012, .050), cut_tri(.050, .070), .034, .0, "HW_Aluminium", .003)
+    ring_prism(p, cut_tri(.012, .050), cut_tri(.050, .070), .034, .0, "HW_FramePaint", .003)
+    ed = cut_tri(.012, .050); cen = Vector((sum(q_[0] for q_ in ed) / len(ed), sum(q_[1] for q_ in ed) / len(ed)))
+    for a_, b_ in zip(ed, ed[1:] + ed[:1]):                                 # fasteners along the outer face of the frame
+        a_, b_ = Vector(a_[:2]), Vector(b_[:2]); L_ = (b_ - a_).length
+        if L_ < .3: continue
+        no = Vector(((b_ - a_).y, -(b_ - a_).x)).normalized(); no = -no if no.dot((a_ + b_) / 2 - cen) < 0 else no; m_ = int(L_ / .115)
+        for i_ in range(m_): c_ = a_.lerp(b_, (i_ + .5) / m_) + no * .0002; p.bolt((c_.x, c_.y, 0), (90, 0, math.degrees(math.atan2(no.y, no.x)) + 90), r=.0045, h=.004)
     p.prism(cut_tri(.049, .069), .010, (0, 0, -.008), mat="HW_Carbon", bevel=.0005, seg=1)
     c = Vector((0, H_FACE / 3)); inner = cut_tri(.055, .072)
     def inside(x, y, m=0.0):

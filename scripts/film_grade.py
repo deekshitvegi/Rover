@@ -5,7 +5,7 @@ import bpy
 LOOK = dict(bloom=.10, threshold=1.6, size=.62, distort=-.012, dispersion=.010, vignette=.42, grain=.085)
 
 
-SOFT = {"S7_Cave": .76, "CONOPS_R5_Closed_Cave": .76}        # log-contrast of the lamp-lit scenes (pivot .7): one lamp a hand-width above rock spans more than film can hold
+SOFT = {"S1_Abyss": .88, "S5_Rim": .90, "S6_Descent": .92, "S7_Cave": .68, "CONOPS_R5_Closed_Cave": .68}        # log-contrast before the film curve (pivot .7): keeps light scattered into the shaft, and a lamp a hand-width above rock, inside the range of the film
 
 
 def group():

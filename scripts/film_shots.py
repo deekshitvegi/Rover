@@ -9,7 +9,7 @@ from film_env import GN, MT, META
 FPS = 24
 SHOTS = {"S1_Abyss": 130, "S2_Arrival": 118, "S3_Opening": 130, "S4_Traverse": 96, "S5_Rim": 110, "S6_Descent": 86, "S7_Cave": 98}
 TRAVERSE_AZ = 278.0                              # S4 traverse, on the western approach: driving into the morning sun, raking light
-EXPOSURE = dict.fromkeys(SHOTS, .45); EXPOSURE.update(S1_Abyss=.95, S2_Arrival=.70, S5_Rim=.72, S7_Cave=1.25)      # stops, applied in colour management
+EXPOSURE = dict.fromkeys(SHOTS, .45); EXPOSURE.update(S1_Abyss=.95, S2_Arrival=.70, S5_Rim=.62, S7_Cave=1.25)      # stops, applied in colour management
 SUN = dict(S1_Abyss=22.0, S2_Arrival=22.0, S3_Opening=22.4, S4_Traverse=23.0, S5_Rim=28.0, S6_Descent=28.4)      # one lunar morning: the sun climbs 0.5 deg an hour, azimuth follows from latitude
 RIM_AZ, RIM_R = 335.0, 72.9                      # tether station on the north-western rim: level, sunlit ground, and its wall gets raking morning sun
 polar = lambda az, r: Vector((math.sin(math.radians(az)) * r, math.cos(math.radians(az)) * r, 0))
@@ -125,7 +125,7 @@ def dent_group():
     r0 = T.math("MINIMUM", T.mul(T.math("SQRT", T.mul(pen, I["Lobe Radius"], 2.)), .92), .46); k = T.mul(I["Depth"], T.math("MINIMUM", T.mul(pen, 4.), 1.))
     w = T.maprange(T.math("DIVIDE", d, r0), .74, 1.0, 1, 0, interp="SMOOTHSTEP"); rim = T.math("EXPONENT", T.mul(T.math("POWER", T.math("DIVIDE", T.sub(d, T.mul(r0, 1.10)), .050), 2.), -1.))
     g = T.node("GeometryNodeSetPosition", {"Geometry": T.gi.outputs[0], "Selection": T.math("GREATER_THAN", n_, 0.), "Offset": T.cxyz(0., 0., T.mul(k, T.add(T.mul(w, -1.), T.mul(rim, T.math("ADD", .38, T.mul(nz, 1.1))))))})
-    return T.finish(g)
+    return T.finish(T.store(g, "disturbed", T.mul(T.math("GREATER_THAN", n_, 0.), T.math("MINIMUM", T.mul(pen, 8.), 1.), T.maprange(T.math("DIVIDE", d, r0), .95, 1.35, .8, 0, interp="SMOOTHSTEP"))))
 
 
 def dust_material():
@@ -177,8 +177,8 @@ def squash_group():
     p = T.pos(); x = T.xyz(p); d = T.sub(x[2], I["Ground Z"])
     st = T.node("GeometryNodeAttributeStatistic", {"Geometry": g, "Attribute": d}, data_type="FLOAT")
     pen = T.math("MAXIMUM", T.mul(T.out(st, "Min"), -1.), 0.)
-    # the lowest 0.75 m of the bag is compressed: most of the travel is taken up gradually, the rest ends in a flat footprint
-    up = T.maprange(d, -.02, .75, 1, 0, interp="SMOOTHSTEP"); d2 = T.math("ADD", d, T.mul(pen, up, .62))
+    # the lowest 0.75 m of the bag is compressed: a third of the travel is taken up gradually, the rest ends in a broad flat footprint
+    up = T.maprange(d, -.02, .75, 1, 0, interp="SMOOTHSTEP"); d2 = T.math("ADD", d, T.mul(pen, up, .35))
     k = I["Softness"]; sp = T.mul(k, T.math("LOGARITHM", T.math("ADD", 1., T.math("EXPONENT", T.math("MINIMUM", T.math("DIVIDE", d2, k), 40.))), math.e))
     z = T.math("ADD", I["Ground Z"], T.math("SUBTRACT", T.mix("FLOAT", T.math("GREATER_THAN", d2, .6), sp, d2), .010))
     # displaced gas swells the flanks just above the footprint
@@ -205,7 +205,7 @@ def track_group():
     # flatten existing micro relief under the wheel
     zf = T.mul(on, bed, T.sub(T.named("zs"), T.xyz(T.pos())[2]), .85)
     g = T.node("GeometryNodeSetPosition", {"Geometry": T.gi.outputs[0], "Offset": T.cxyz(0., 0., T.math("ADD", dz, zf))})
-    return T.finish(g)
+    return T.finish(T.store(g, "disturbed", T.mul(on, T.math("MAXIMUM", T.mul(bed, T.maprange(n2, .3, .7, .75, 1.)), T.mul(T.maprange(T.sub(a, hw), .004, .034, 1, 0, interp="SMOOTHSTEP"), .55)))))          # turned-up soil is darker than the weathered surface
 
 
 def cut_group():
@@ -217,6 +217,15 @@ def cut_group():
     return T.finish(T.node("GeometryNodeSetPosition", {"Geometry": T.gi.outputs[0], "Selection": inn, "Offset": (0, 0, -.035)}))
 
 
+def roll(mods, at):
+    """key the wheel position along the tracks: {frame: metres}"""
+    for ob, md in mods:
+        idn = ident(md, "Progress")
+        for f, u in at.items(): md[idn] = float(u); ob.keyframe_insert(f'modifiers["Track"]["{idn}"]', frame=f)
+        for fc in ob.animation_data.action.fcurves:
+            for k in fc.keyframe_points: k.interpolation = "LINEAR"
+
+
 def set_mod(md, **k):
     for it in md.node_group.interface.items_tree:
         if it.item_type == "SOCKET" and it.in_out == "INPUT" and it.name in k: md[it.identifier] = k[it.name]
@@ -225,26 +234,26 @@ def set_mod(md, **k):
 def ident(md, name): return next(i.identifier for i in md.node_group.interface.items_tree if i.item_type == "SOCKET" and i.in_out == "INPUT" and i.name == name)
 
 
-def tracks(sc, ground, G, origin, head, u0, u1, res=.0035, half=.078, **k_):
+def tracks(sc, ground, G, origin, head, u0, u1, res=.0035, half=.078, tx=None, tag="", **k_):
     """two strips from u0 to u1 metres along the heading. returns modifiers whose 'Progress' is the wheel position"""
-    d = Vector((-math.sin(head), math.cos(head), 0)); n = Vector((math.cos(head), math.sin(head), 0)); mods = []
+    d = Vector((-math.sin(head), math.cos(head), 0)); n = Vector((math.cos(head), math.sin(head), 0)); mods = []; tx = tx or A.PR_TX
     for s in (-1, 1):
         us = np.arange(u0, u1, res); vs = np.arange(-half, half + 1e-6, res); V = []; Z = np.zeros((len(us), len(vs)))
         for i, u in enumerate(us):
             for j, v in enumerate(vs):
-                p = origin + d * u + n * (s * A.PR_TX + v); Z[i, j] = G.z(p.x, p.y); V.append((p.x, p.y, Z[i, j]))
+                p = origin + d * u + n * (s * tx + v); Z[i, j] = G.z(p.x, p.y); V.append((p.x, p.y, Z[i, j]))
         from scipy.ndimage import gaussian_filter
         Zs = gaussian_filter(Z, .022 / res, mode="nearest"); nu, nv = len(us), len(vs)
         F = [(i * nv + j, (i + 1) * nv + j, (i + 1) * nv + j + 1, i * nv + j + 1) for i in range(nu - 1) for j in range(nv - 1)]
-        me = bpy.data.meshes.new(f"{sc.name}_Track_{s}"); me.from_pydata(V, [], F); me.materials.append(bpy.data.materials["Film_Regolith"]); me.polygons.foreach_set("use_smooth", np.ones(len(F), bool))
+        me = bpy.data.meshes.new(f"{sc.name}_{tag}Track_{s}"); me.from_pydata(V, [], F); me.materials.append(bpy.data.materials["Film_Regolith"]); me.polygons.foreach_set("use_smooth", np.ones(len(F), bool))
         UU, VV = np.meshgrid(us, vs, indexing="ij")
         for k, a in (("u", UU), ("v", VV), ("zs", Zs), ("geo_meso", UU * 0 + 1), ("geo_micro", UU * 0 + 1), ("geo_mid", UU * 0 + 1), ("npd", UU * 0 + 3)): me.attributes.new(k, "FLOAT", "POINT").data.foreach_set("value", a.ravel().astype(np.float32))
         me.update()
         if me.polygons[0].normal.z < 0: me.flip_normals()
         ob = bpy.data.objects.new(me.name, me); sc.collection.objects.link(ob); ob.cycles.use_motion_blur = False
         md = ob.modifiers.new("Track", "NODES"); md.node_group = track_group(); set_mod(md, **k_); mods.append((ob, md))
-        c = origin + d * (u0 + u1) / 2 + n * (s * A.PR_TX); cm = ground.modifiers.new("Cut", "NODES"); cm.node_group = cut_group()
-        set_mod(cm, X=c.x, Y=c.y, Heading=float(head), **{"Half Length": (u1 - u0) / 2 - .05, "Half Width": .040})
+        c = origin + d * (u0 + u1) / 2 + n * (s * tx); cm = ground.modifiers.new("Cut", "NODES"); cm.node_group = cut_group()
+        set_mod(cm, X=c.x, Y=c.y, Heading=float(head), **{"Half Length": (u1 - u0) / 2 - .05, "Half Width": min(.040, half - .010)})
     return mods
 
 
@@ -384,13 +393,7 @@ def s4(q=1.0):
     sp = .34; s_of = lambda f: sp * (f - 1) / FPS - .75
     c = subcoll(sc, "Rover"); r = A.build_pr(c, "S4_PR"); mods = tracks(sc, g, G, O, head, -1.9, 1.35, .0035 / max(q, .5))
     drive(r, G, O, head, s_of, range(0, N + 2))
-    for ob, md in mods: key(ob, f'modifiers["Track"]["{ident(md, "Progress")}"]', {}, ) if False else None
-    for ob, md in mods:
-        idn = ident(md, "Progress")
-        for f in (0, N + 1):
-            md[idn] = float(s_of(f) + A.PR_WB + .004); ob.keyframe_insert(f'modifiers["Track"]["{idn}"]', frame=f)
-        for fc in ob.animation_data.action.fcurves:
-            for k in fc.keyframe_points: k.interpolation = "LINEAR"
+    roll(mods, {f: s_of(f) + A.PR_WB + .004 for f in (0, N + 1)})
     key(r["head"], "rotation_euler", {1: math.radians(18), 40: math.radians(6), N: math.radians(-22)}, index=2)
     # grains shed by the cleats
     rng = np.random.default_rng(8); m = int(9000 * q); f = rng.uniform(-10, N, m); wh = rng.integers(0, 4, m); sx = np.where(wh % 2, 1, -1); fy = np.where(wh < 2, 1, -1)
@@ -419,7 +422,7 @@ def s5(q=1.0):
     G = E.Ground(sc, g, O.x, O.y, 20); d = OUT; n = Vector((math.cos(head), math.sin(head), 0))
     c = subcoll(sc, "PR_Anchor"); r = A.build_pr(c, "S5_PR", with_dr=False); mods = tracks(sc, g, G, O, head, -.55, 2.6, .0045 / max(q, .5), Depth=.0080, Berm=.0022); drive(r, G, O, head, lambda f: 0.0, (1,))
     for ob, md in mods: md[ident(md, "Progress")] = 9.0
-    headlights(sc, r, None, 20.0)
+    headlights(sc, r, None, 20.0); dmods = tracks(sc, g, G, O, math.radians(-(RIM_AZ + 180)), .42, 1.98, .0030 / max(q, .5), .046, A.DR_TRACK, "DR_", Depth=.0052, Berm=.0018, **{"Half Width": .0215})
     ex = {}; c2 = subcoll(sc, "DR"); D = A.build_dr(c2, "S5_DR", left=199.); D["root"].rotation_mode = "QUATERNION"; hd = math.radians(-(RIM_AZ + 180)); prev = None
     s_of = lambda f: .98 + .36 * (f - 1) / FPS; pts = {}
     sm = lambda s, o=0.: sum(G.z(*(O - OUT * (s + a) + TAN * (o + b)).to_2d()) for a in (-.03, 0, .03) for b in (-.012, .012)) / 6
@@ -430,6 +433,7 @@ def s5(q=1.0):
         D["root"].keyframe_insert("location", frame=f); D["root"].keyframe_insert("rotation_quaternion", frame=f)
         ex[f] = D["root"].location + Q @ Vector((0, -.156, -.006))
         for w, sg in zip(D["wheels"], (-1, 1)): w.rotation_euler.x = sg * s / A.DR_R; w.keyframe_insert("rotation_euler", frame=f, index=0)
+    roll(dmods, {f: s_of(f) + .004 for f in (0, N + 1)})
     # tether: taut line between anchor and winch, draped over the shoulder of the funnel (shape keys follow the DR)
     aw = r["root"].location + r["root"].rotation_quaternion @ Vector((0, -.199, A.PR_R + .052))                        # the bollard ring on the tilted rover
     def line(f):
@@ -602,12 +606,12 @@ def s7(q=1.0):
     for fc in t.data.shape_keys.animation_data.action.fcurves:
         for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
     E.add_rocks(sc, tb, "Breakdown", 5.0, .03, .60, 0, 11.2, 9.4, 5, .3, 41); E.add_rocks(sc, tb, "Gravel", 240, .005, .030, 0, .6, 4.5, 3, .35, 42); E.add_rocks(sc, tb, "Cobbles", 11, .04, .16, -.1, .7, 5., 3, .3, 43, clear=1.35)
-    L = lamp(sc, D, 0., 60); E0 = 8200.; on = 18                                                   # the only light in the scene: DR lamp, 0.3 blend, cone opened from the plan's 35 deg starting value to 60 deg so the lit floor begins at the wheels. Before it is switched on the frame is black
+    L = lamp(sc, D, 0., 60); E0 = 3000.; on = 18                                                   # the only light in the scene: DR lamp, 0.3 blend, cone opened from the plan's 35 deg starting value to 60 deg so the lit floor begins at the wheels. Before it is switched on the frame is black
     key(L.data, "energy", {1: 0., on: E0}, "CONSTANT")
-    key(L, "rotation_euler", {1: math.radians(76), 40: math.radians(76), 66: math.radians(80), N: math.radians(77)}, index=0); key(L, "rotation_euler", {1: math.radians(4), 36: math.radians(8), 70: math.radians(20), N: math.radians(12)}, index=2)
+    key(L, "rotation_euler", {1: math.radians(79), N: math.radians(80)}, index=0); key(L, "rotation_euler", {1: math.radians(-60), 34: math.radians(-60), 84: math.radians(-22), N: math.radians(-20)}, index=2)          # the lamp turns from the open conduit to the near wall
     D["led"].data = D["led"].data.copy(); D["led"].data.materials[0] = bpy.data.materials["HW_LED"]; D["led"].data.name = "DR_Lamp_Lit"; D["led"].hide_render = False; key(D["led"], "hide_render", {1: True, on: False}, "CONSTANT")
     z = G.z(-.25, 0); W = lambda u, v_, h: X0 + d * u + n * v_ + Vector((0, 0, z + h))
-    rig_cam(sc, 24, {1: W(.88, .60, .22), 40: W(.84, .57, .20), N: W(.77, .50, .165)}, {1: W(-.22, -.08, .08), 40: W(-.05, -.10, .08), N: W(.38, -.14, .08)}, fstop=9.0, focus=D["root"], shk=(.003, 28))      # it drives out of the dark toward the lens; only its own lamp, bounced off the rock, shows it
+    rig_cam(sc, 19, {1: W(-1.00, .34, .13), 40: W(-.96, .32, .14), N: W(-.36, .13, .20)}, {1: W(.65, .22, .18), 40: W(.70, .22, .17), N: W(1.50, .27, .09)}, fstop=8.0, focus=D["root"], shk=(.003, 28))      # low behind the descender: it is a silhouette against the rock that its own lamp picks out
     return sc
 
 

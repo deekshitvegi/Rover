@@ -224,7 +224,7 @@ def pit_group():
     m2 = T.node("ShaderNodeTexNoise", {"Vector": T.cxyz(T.mul(c, 47.), T.mul(sn, 47.), 0.), "Scale": .075, "Detail": 2.0}).outputs[0]
     bm = T.mul(T.maprange(m2, .30, .68, .25, 1.45), I["Bench Relief"])
     w1 = T.node("ShaderNodeTexNoise", {"Vector": T.cxyz(T.mul(c, 9.), T.mul(sn, 9.), T.mul(qq, .22)), "Scale": .8, "Detail": 3.0}).outputs[0]
-    qs = T.math("MAXIMUM", T.add(qq, T.mul(T.sub(w1, .5), T.maprange(qq, 0, 4, 0, 5.5))), 0.)
+    qs = T.math("MAXIMUM", T.add(qq, T.mul(T.sub(w1, .5), T.maprange(qq, 0, 4, 0, 1.7)), T.mul(T.math("SINE", T.add(T.mul(qq, 1.31), 4.1)), T.maprange(qq, 0, 3, 0, .52))), 0.)          # flows 2-5 m thick that can be followed right round the pit
     u = T.math("DIVIDE", qs, TH); k = T.math("FLOOR", u); fr = T.math("FRACT", u)
     rk = T.math("POWER", RHO, k); fbk = T.mul(bm, FB, rk)
     tread = T.add(T.mul(T.math("DIVIDE", T.sub(1., rk), 1 - RHO), bm, FB, TH), T.mul(fbk, TH, T.maprange(T.math("DIVIDE", fr, T.math("MAXIMUM", fbk, .01)), 0, 1, 0, 1, interp="SMOOTHSTEP")))
@@ -246,23 +246,29 @@ def pit_group():
     r = T.mix("FLOAT", isw, rf, rw)
     z = T.mix("FLOAT", isw, zf, T.sub(T.add(-spec.FUNNEL_DEPTH, T.sub(zf, funnel_z(T, npd)[0])), T.sub(qs, tread)))
     g = T.store(T.store(T.store(T.store(g, "geo_meso", gm), "geo_micro", gi), "geo_mid", gd), "npd", npd)
-    g = T.store(T.store(g, "wuv", wuv, "FLOAT_VECTOR"), "geo_wall", gw)
+    g = T.store(T.store(g, "wuv", wuv, "FLOAT_VECTOR"), "geo_wall", gw); g = T.store(T.store(g, "flow", k), "flow_fr", fr)
     g = T.store(g, "pit_wall", T.maprange(q, -11., -3., 0, 1))
     g = T.node("GeometryNodeSetPosition", {"Geometry": g, "Position": T.cxyz(T.mul(c, r), T.mul(sn, r), z)})
     # jointed blocks: every Voronoi cell is a flat, tilted face in 3D, pushed along the surface normal -> no stretching on any slope
     p = T.pos(); nrm = T.node("GeometryNodeInputNormal").outputs[0]; nz = T.math("ABSOLUTE", T.xyz(nrm)[2]); steep = T.maprange(nz, .25, .75, 1, 0)
-    pw = T.vec("ADD", p, T.vec("SCALE", T.vec("SUBTRACT", T.node("ShaderNodeTexNoise", {"Vector": p, "Scale": .55, "Detail": 3.0}).outputs["Color"], (.5, .5, .5)), scale=.9))
-    def blocks(size, amp, tilt, crack, off):
-        v = T.vec("ADD", T.vec("MULTIPLY", pw, (1 / size, 1 / size, 1.75 / size)), (off, off * 1.7, off * .6))
+    pw = T.vec("ADD", p, T.vec("SCALE", T.vec("SUBTRACT", T.node("ShaderNodeTexNoise", {"Vector": p, "Scale": .45, "Detail": 1.0}).outputs["Color"], (.5, .5, .5)), scale=.40))
+    px = T.xyz(pw); layer = T.add(T.mul(T.named("flow"), 5.37), T.mul(T.named("flow_fr"), .62)); edge_ = T.math("MINIMUM", T.named("flow_fr"), T.sub(1., T.named("flow_fr"))); inlay = T.maprange(edge_, .0, .09, 0, 1, interp="SMOOTHSTEP")
+    def blocks(size, amp, tilt, crack, off, flow=False):
+        v = T.vec("ADD", T.vec("MULTIPLY", pw, (1 / size, 1 / size, 1.75 / size)), (off, off * 1.7, off * .6)) if not flow else T.cxyz(T.add(T.mul(px[0], 1 / size), off), T.add(T.mul(px[1], 1 / size), off * 1.7), layer)        # flow: cooling joints stop at the top and foot of each flow
         f1 = T.node("ShaderNodeTexVoronoi", {"Vector": v, "Scale": 1.0, "Randomness": .92}, feature="F1"); ed = T.node("ShaderNodeTexVoronoi", {"Vector": v, "Scale": 1.0, "Randomness": .92}, feature="DISTANCE_TO_EDGE").outputs["Distance"]
         rc = T.vec("SUBTRACT", f1.outputs["Color"], (.5, .5, .5)); ti = T.vec("DOT_PRODUCT", T.vec("SUBTRACT", v, f1.outputs["Position"]), rc).outputs["Value"]
-        soft = T.maprange(ed, 0., T.math("MAXIMUM", T.mul(cell, 3.2 / size), .045), 0, 1, interp="SMOOTHSTEP")             # faces meet in a joint at least three mesh cells wide, so edges never alias
+        soft = T.maprange(ed, 0., T.math("MAXIMUM", T.mul(cell, 1.6 / size), .022), 0, 1)             # faces meet in a joint a few mesh cells wide, so edges never alias
         return T.sub(T.mul(T.add(T.xyz(rc)[0], T.mul(ti, tilt)), amp, soft), T.mul(T.math("EXPONENT", T.mul(ed, -1 / crack)), amp, .55))
-    big = T.add(blocks(3.4, 1.35, .85, .030, 3.), T.mul(blocks(1.25, .27, .8, .035, 11.), T.maprange(cell, .25, .5, 1, 0)))
-    small = T.add(T.mul(blocks(.46, .080, .9, .05, 23.), T.maprange(cell, .09, .18, 1, 0)), T.mul(blocks(.15, .026, 1.0, .07, 37.), T.maprange(cell, .03, .06, 1, 0)), T.mul(blocks(.05, .007, 1.1, .09, 51.), T.maprange(cell, .012, .022, 1, 0)))
+    def facet(size, amp, off, rot):
+        """chiselled fracture: the Chebychev distance to scattered points is continuous and made of flat faces, so it breaks in straight, sharp edges"""
+        v = T.node("ShaderNodeVectorRotate", {"Vector": T.vec("SCALE", pw, scale=1 / size), "Rotation": rot}, rotation_type="EULER_XYZ").outputs[0]
+        d = T.node("ShaderNodeTexVoronoi", {"Vector": T.vec("ADD", v, (off, off * 1.7, off * .6)), "Scale": 1.0, "Randomness": 1.}, feature="F1", distance="CHEBYCHEV").outputs["Distance"]
+        return T.mul(T.sub(.42, d), amp)
+    big = T.add(T.mul(blocks(2.7, .95, .95, .020, 3., True), inlay), T.mul(facet(1.35, .85, 11., (.5, .3, .9)), T.maprange(cell, .30, .60, 1, 0)))
+    small = T.add(T.mul(facet(.52, .30, 23., (1.1, .4, .2)), T.maprange(cell, .11, .22, 1, 0)), T.mul(facet(.19, .100, 37., (.3, .9, 1.4)), T.maprange(cell, .04, .08, 1, 0)), T.mul(facet(.07, .034, 51., (.8, .2, .6)), T.maprange(cell, .014, .028, 1, 0)))
     outc = T.node("ShaderNodeTexNoise", {"Vector": p, "Scale": .16, "Detail": 4.0, "Roughness": .6}).outputs[0]
     rock = T.math("MAXIMUM", T.mul(T.maprange(q, -.6, 1.0, 0, 1, interp="SMOOTHSTEP"), T.maprange(steep, 0, 1, .45, 1)), T.mul(T.maprange(T.add(outc, T.mul(q, .022)), .50, .60, 0, 1), T.maprange(q, -9., -2., 0, .55)))      # outcrops poke through the dust just above the lip
-    hw = T.add(T.mul(T.height("wall_h", wuv), .45, I["Wall Relief"], steep), T.mul(T.height("rock_h", T.vec("ADD", wuv, (3.7, 1.9, 0))), gw, .6, I["Fine Relief"], steep))
+    hw = T.add(T.mul(T.height("wall_h", wuv), .20, I["Wall Relief"], steep), T.mul(T.height("rock_h", T.vec("ADD", wuv, (3.7, 1.9, 0))), gw, .6, I["Fine Relief"], steep))
     dn = T.mul(rock, T.add(T.mul(big, I["Wall Relief"]), T.mul(small, I["Fine Relief"]), T.mul(hw, T.maprange(q, 0., 2.2, 0, 1))))
     g = T.node("GeometryNodeSetPosition", {"Geometry": g, "Offset": T.vec("SCALE", nrm, scale=T.mul(dn, NSIGN))})
     # drop collapsed quads outside the parameter range
@@ -386,6 +392,7 @@ def regolith(T, uv):
     v = T.math("ADD", T.math("MULTIPLY_ADD", a, .75, .62 - .375), T.math("MULTIPLY", T.math("SUBTRACT", mac, .5), .55))
     tone = lambda h, k: T.math("MULTIPLY", T.math("MINIMUM", T.math("MAXIMUM", T.math("SUBTRACT", h, .62), .0), .25), k)          # stones a little lighter than the fines
     v = T.math("ADD", v, T.math("ADD", T.math("MULTIPLY", tone(micro, .8), near), T.math("MULTIPLY", tone(mid, .6), nmid)))
+    v = T.math("MULTIPLY", v, T.math("SUBTRACT", 1.0, T.math("MULTIPLY", T.attr("disturbed"), .26)))          # wheel tracks and bag prints
     col = T.vec("SCALE", (.122, .115, .107), scale=v).outputs[0]
     gm = T.math("SUBTRACT", 1.0, T.attr("geo_meso")); rest = T.math("SUBTRACT", T.math("MULTIPLY", micro, rng_of("micro_h")), T.math("MULTIPLY", T.math("MULTIPLY", T.tex("micro_lo_h", uv), rng_of("micro_lo_h")), T.attr("geo_micro"))); gd = T.math("MULTIPLY", T.math("SUBTRACT", 1.0, T.attr("geo_mid")), nmid)
     n = T.bump(T.math("MULTIPLY", T.tex("meso_h", T.vec("ADD", uv, (118., 301., 0))), gm), rng_of("meso_h"))
@@ -426,6 +433,7 @@ def build_materials():
     v = T.math("MULTIPLY", T.math("MULTIPLY_ADD", al, 1.1, .25), T.math("MULTIPLY_ADD", al2, .9, .5))
     flow = T.node("ShaderNodeTexNoise", {"Vector": T.vec("MULTIPLY", w, (.018, .42, 0)), "Scale": 1., "Detail": 3.5, "Roughness": .7}).outputs[0]                        # lava flows: horizontal, metres thick, laterally continuous
     v = T.math("MULTIPLY", T.math("MULTIPLY", v, T.maprange(tone, .3, .7, .75, 1.25)), T.maprange(flow, .36, .64, .55, 1.45))
+    v = T.math("MULTIPLY", v, T.maprange(T.node("ShaderNodeTexWhiteNoise", {"W": T.math("ROUND", T.attr("flow"))}, noise_dimensions="1D").outputs["Value"], 0, 1, .74, 1.26))      # every flow has its own tone
     rc = T.mix("RGBA", T.maprange(tone, .42, .62, 0, 1), (.088, .082, .077, 1), (.103, .091, .080, 1)).outputs[2]
     col = T.vec("SCALE", rc, scale=v).outputs[0]
     gw = T.math("SUBTRACT", 1.0, T.attr("geo_wall"))
@@ -444,9 +452,9 @@ def build_materials():
     geo = T.node("ShaderNodeNewGeometry")
     n1 = T.node("ShaderNodeTexNoise", {"Vector": tc, "Scale": 2.2, "Detail": 7.0, "Roughness": .68}).outputs[0]
     n2 = T.node("ShaderNodeTexNoise", {"Vector": tc, "Scale": 26.0, "Detail": 3.0, "Roughness": .7}).outputs[0]
-    v = T.math("MULTIPLY", T.maprange(n1, .3, .7, .55, 1.35), T.math("MULTIPLY_ADD", oi.outputs["Random"], .5, .75))
+    v = T.math("MULTIPLY", T.maprange(n1, .3, .7, .75, 1.25), T.math("MULTIPLY_ADD", oi.outputs["Random"], .30, .88))
     v = T.math("MULTIPLY", v, T.maprange(n2, .3, .7, .8, 1.2))
-    col = T.vec("SCALE", (.120, .112, .104), scale=v).outputs[0]
+    col = T.vec("SCALE", (.140, .131, .121), scale=v).outputs[0]
     bn = T.bump(T.math("ADD", n1, T.math("MULTIPLY", n2, .22)), .10)
     up = T.node("ShaderNodeSeparateXYZ", {0: geo.outputs["Normal"]}).outputs["Z"]
     skirt = T.maprange(T.math("ADD", T.node("ShaderNodeSeparateXYZ", {0: tc}).outputs["Z"], T.math("MULTIPLY", T.math("SUBTRACT", n1, .5), .6)), -.25, .10, .85, 0)      # soil banked against the foot

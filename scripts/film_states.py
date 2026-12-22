@@ -91,9 +91,9 @@ def overview(q=1.0):
     for ob, md in mods: md[F.ident(md, "Progress")] = A.PR_WB
     for k, o, t, yaw in ((6, 7.6, -9.6, 2.4), (4, 6.0, -15.5, .5), (1, 18.0, -5.0, .2), (0, 25.0, -4.6, .9)):
         S_ = stage(sc, G, k, *W(o, t).to_2d(), yaw)
-        if k == 0: S_["root"].location.z += 1.5; S_["root"].rotation_euler = (.5, .35, yaw)
+        if k == 0: S_["root"].location.z += .8; S_["root"].rotation_euler = (.5, .35, yaw)
     p = W(1, 0); E.add_rocks(sc, g, "Pebbles", 45, .008, .05, p.x, p.y, 8, 3, .3, 62); E.add_rocks(sc, g, "Stones", .8, .05, .5, p.x, p.y, 50, 5, .3, 63, clear=6); E.add_rocks(sc, g, "Boulders", .008, .5, 3., p.x, p.y, 400, 5, .3, 64, clear=14)
-    zp = G.z(O.x, O.y); cam = E.camera(sc, "Overview_Cam", 19); cam.location = W(-3.9, 2.3, zp + 1.5); E.look(cam, W(.2, -1.55, zp - .30)); return sc
+    zp = G.z(O.x, O.y); cam = E.camera(sc, "Overview_Cam", 19); cam.location = W(-3.9, 2.3, zp + 1.5); E.look(cam, W(.2, -1.55, zp - .25)); return sc
 
 
 def closed_cave():

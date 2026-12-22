@@ -33,5 +33,5 @@ Written by `scripts/08_verify.py` from the evaluated geometry. Sampled checks on
 | Film pit | western conduit width | >= 40 m | 86 m | pass |
 | Cave | conduit width / height at the rover | >= 40 m wide | 63 m / 30 m | pass |
 | Cave | light sources: only the lamp on the DR, off until frame 18 | 1, dark before | 1 light, 60 deg cone, blend 0.3, world 0 | pass |
-| Egress | every wheel supported from deck to soil, 640 sampled footprints | no unsupported footprint, steps < wheel radius / 4 | 0 unsupported, largest step 9 mm on a 156 mm wheel | pass |
+| Egress | every wheel supported from deck to soil, 640 sampled footprints | no unsupported footprint, steps < wheel radius / 4 | 0 unsupported, largest step 12 mm on a 156 mm wheel | pass |
 | Stages | L00-L06 are independent copies | others unchanged | others unchanged | pass |
