@@ -379,7 +379,7 @@ def s3(q=1.0):
     c = subcoll(sc, "Rover"); r = A.build_pr(c, "S3_PR"); r["root"].parent = L["root"]; r["root"].location = (0, 0, .031); r["root"].rotation_euler = (0, 0, math.pi)                  # nose toward petal A, the way out
     for ob in list(c.objects) + [ob for ob in sc.objects if "LANDER" in ob.name and "BAG" not in ob.name]: ob["clean"] = .82                      # it has been sealed inside until now
     key(r["head"], "rotation_euler", {98: math.radians(-52), 124: math.radians(24)}, index=2)
-    for h in headlights(sc, r, None, 45.0): key(h.data, "energy", {111: 0., 112: 45., 113: 8., 115: 45.}, "CONSTANT")
+    for h in headlights(sc, r, None, 45.0): key(h.data, "energy", {111: 0., 112: 45.}, "CONSTANT")                      # LEDs: one clean switch-on
     E.add_clods(sc, g, x, y, 6.5, 210, "Pebbles", 12); E.add_rocks(sc, g, "Stones", .9, .05, .42, x, y, 45, 5, .3, 13, clear=4.6); E.add_rocks(sc, g, "Boulders", .006, .5, 3, x, y, 400, 5, .3, 14, clear=9)
     z = L["z"]; o = lambda az, d, h: Vector((x, y, z + h)) + polar(az - 111, d)
     rig_cam(sc, 30, {1: o(300, 3.35, .55), 45: o(286, 3.75, .85), 90: o(270, 3.30, 1.10), N: o(258, 2.05, .62)}, {1: o(0, 0, .80), 45: o(0, 0, .62), 90: o(0, 0, .30), N: o(0, 0, .235)}, fstop=4.0, shk=(.006, 34))
