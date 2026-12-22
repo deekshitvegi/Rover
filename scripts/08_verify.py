@@ -45,7 +45,7 @@ check("Lander", "actuator housings stay fixed while the petals turn", "no motion
 s = np.load(f"{A.ASSETS}/skin.npz"); f = s["f"]; e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 3]]]); k, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(s["v"]),) * 2), directed=False)
 check("Airbags", "continuous skins, one per face incl. the underside, six lobes each", "4", f"{k} skins, {len(A.lobe_centres()[0]) // 4} lobes each", k == 4 and len(A.lobe_centres()[0]) == 24)
 out = min(float(((s["v"][s["face"] == i] - F4[i][0]) @ F4[i][3]).min()) for i in range(4)); check("Airbags", "inflated skin stays outside its panel", "> 17 mm from mid-plane", f"{out * 1000:.1f} mm", out > .0165)
-v = A.settle(s["v"].astype(float), -.48); check("Airbags", "settled: lobes give way, shell does not touch the soil", "clearance > 0", f"base panel {(.48 - .017) * 1000:.0f} mm above the soil, lobes compressed {(.651 - .48) * 1000:.0f} mm", v[:, 2].min() > -.52)
+v = A.settle(s["v"].astype(float), -.48); check("Airbags", "settled: lobes give way, shell does not touch the soil", "clearance > 0", f"base panel set {(.48 - .017) * 1000:.0f} mm above the soil, lowest fabric point {(v[:, 2].min() + .48) * 1000:.0f} mm from it", v[:, 2].min() > -.52)
 
 # ------------------------------------------------------------------ sun, earth, gravity
 el = list(F.SUN.values()); check("Sun", "one lunar morning: elevation never falls from shot to shot", "rising", ", ".join(f"{x:.1f}" for x in el), all(b >= a for a, b in zip(el, el[1:])))
@@ -55,7 +55,14 @@ check("Sun", "apparent diameter / earthshine ratio / sky light", "0.53 deg / ~4e
 from mathutils import Euler, Quaternion
 sim, log, _ = F.bounce(Euler((.5, .9, .3)).to_quaternion() @ Quaternion((0, 0, 1), math.pi), (1.2, 2.9, .5), (-5.6, 0, 4.35), (2.75, .08, -2.6), 3.); zc = np.array([p[2] for p, _ in sim]); acc = np.diff(zc, 2) * F.FPS ** 2
 check("Physics", "free-fall acceleration of the lander between bounces", "1.62 m/s2", f"{-np.median(acc[acc < 0]):.3f} m/s2", abs(np.median(acc[acc < 0]) + 1.62) < .01)
-check("Physics", "dust and pebbles", "ballistic, 1.62 m/s2, no air", "1.62 m/s2, no haze volume", True)
+s2_ = F.BUILD["S2_Arrival"](.3); ej = s2_.objects["S2_Ejecta"]; tr = []
+for f_ in (40, 42, 44):                                                                          # follow single grains through three moments: the second difference is the acceleration they really have in the scene
+    s2_.frame_set(f_); gs_ = ej.evaluated_get(s2_.view_layers[0].depsgraph).evaluated_geometry(); pc_ = gs_.pointcloud; n_ = len(pc_.points); p_, v_ = np.empty(n_ * 3, np.float32), np.empty(n_ * 3, np.float32)
+    pc_.attributes["position"].data.foreach_get("vector", p_); pc_.attributes["v0"].data.foreach_get("vector", v_); tr.append({k_.tobytes(): q_ for k_, q_ in zip(v_.reshape(-1, 3), p_.reshape(-1, 3).astype(float))})
+com = [k_ for k_ in tr[0] if k_ in tr[1] and k_ in tr[2]]; a_ = np.array([(tr[0][k_] - 2 * tr[1][k_] + tr[2][k_]) for k_ in com]) * (F.FPS / 2) ** 2; am = np.median(a_, 0)
+check("Physics", "dust grains followed in the landing shot: vertical and sideways acceleration", "-1.62 and 0 m/s2 (no air drag)", f"{am[2]:.2f} and {np.abs(am[:2]).max():.2f} m/s2, {len(com)} grains", len(com) > 200 and abs(am[2] + 1.62) < .03 and np.abs(am[:2]).max() < .03)
+hz = [m_.name for m_ in bpy.data.materials if m_.use_nodes for n_ in m_.node_tree.nodes if n_.type == "OUTPUT_MATERIAL" and n_.inputs["Volume"].is_linked] + [o_.name for o_ in s2_.objects if o_.type == "VOLUME"] + [n_.name for n_ in s2_.world.node_tree.nodes if n_.type == "OUTPUT_WORLD" and n_.inputs["Volume"].is_linked]
+check("Physics", "haze, smoke or fog in the landing shot", "none: vacuum", f"{len(hz)} volumes", not hz); bpy.data.scenes.remove(s2_)
 
 # ------------------------------------------------------------------ pit specification
 S = E.spec; ss = S.setup_scene(); o = bpy.data.objects["MTP_Lunar_Terrain"]; dgs = ss.view_layers[0].depsgraph; dgs.update(); inst = o.evaluated_get(dgs); me = inst.to_mesh(); V = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3); at = {}
@@ -64,7 +71,7 @@ ls = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", ls)
 a = math.radians(S.PIT_AZIMUTH_DEG); mj = np.array([math.sin(a), math.cos(a)]); mn = np.array([mj[1], -mj[0]]); top = wall[wall[:, 2] > -26]; ax = [np.ptp(top[:, :2] @ u) for u in (mn, mj)]
 check("Pit", "bedrock opening, minor x major axis (outline is distorted on purpose)", "88 x 100 m, azimuth 170", f"{ax[0]:.0f} x {ax[1]:.0f} m", abs(ax[0] - 88) < 9 and abs(ax[1] - 100) < 10)
 check("Pit", "floor / wall foot below the plain", "-125 m", f"{np.percentile(V[:, 2], .01):.0f} m lowest, wall ends at {wall[:, 2].min():.0f} m", abs(wall[:, 2].min() + 126) < 6)
-pl = V[(np.abs(V[:, 0]) > 200) & (V[:, 2] > -15)]; check("Pit", "mare undulation", "+-3-5 m", f"{np.percentile(pl[:, 2], 1):.1f} to {np.percentile(pl[:, 2], 99):.1f} m", np.abs(np.percentile(pl[:, 2], [1, 99])).max() < 6)
+pl = V[(np.abs(V[:, 0]) > 200) & (V[:, 2] > -15)][:, 2]; check("Pit", "mare undulation, extremes (98 % of the plain)", "+-3-5 m", f"{pl.min():.1f} to {pl.max():.1f} m ({np.percentile(pl, 1):.1f} to {np.percentile(pl, 99):.1f} m)", 3 <= max(pl.max(), -pl.min()) <= 5.5)
 low = wall[wall[:, 2] < -112]; west = low[low[:, 0] < -80]; check("Pit", "western conduit: width and undercut", ">= 40 m wide, 35-50 m deep", f"{np.ptp(west[:, 1]) if len(west) else 0:.0f} m wide, reaches {-low[:, 0].min() - 44:.0f} m behind the lip", len(west) > 0 and np.ptp(west[:, 1]) >= 38 and -low[:, 0].min() - 44 > 35)
 def flare(sel): return np.percentile(np.linalg.norm(low[sel][:, :2], axis=1), 50)
 u = low[:, :2] / np.linalg.norm(low[:, :2], axis=1, keepdims=True); tu = top[:, :2] / np.linalg.norm(top[:, :2], axis=1, keepdims=True); rt = np.linalg.norm(top[:, :2], axis=1)
@@ -83,14 +90,35 @@ wm = foot[foot[:, 0] < -72]; check("Film pit", "western conduit width", ">= 40 m
 
 # ------------------------------------------------------------------ cave, egress
 if "--fast" not in sys.argv:
-    cv = F.BUILD["S7_Cave"](.4); t = next(o for o in cv.objects if o.name.startswith("S7_LavaTube")); dgc = cv.view_layers[0].depsgraph; dgc.update(); q = verts(t, dgc); m = q[np.abs(q[:, 1]) < 2]; Ls = [o.data for o in cv.objects if o.type == "LIGHT"]
+    cv = F.BUILD["S7_Cave"](.4); t = next(o for o in cv.objects if o.name.startswith("S7_LavaTube")); dgc = cv.view_layers[0].depsgraph; dgc.update(); q = verts(t, dgc); m = q[np.abs(q[:, 1]) < 2]; Lo = [o.data for o in cv.objects if o.type == "LIGHT"]; en = []
+    for f_ in (1, 9, 17, 18, 60): cv.frame_set(f_); dg_ = cv.view_layers[0].depsgraph; dg_.update(); en.append(max(l_.evaluated_get(dg_).energy for l_ in Lo))
+    bg = [n_.inputs["Strength"].default_value * max(n_.inputs["Color"].default_value[:3]) for n_ in cv.world.node_tree.nodes if n_.type == "BACKGROUND"]
     check("Cave", "conduit width / height at the rover", ">= 40 m wide", f"{np.ptp(m[:, 0]):.0f} m / {np.ptp(m[:, 2]):.0f} m", np.ptp(m[:, 0]) >= 40)
-    check("Cave", "light sources: only the lamp on the DR, off until frame 18", "1, dark before", f"{len(Ls)} light, {math.degrees(Ls[0].spot_size):.0f} deg cone, blend {Ls[0].spot_blend:.1f}, world 0", len(Ls) == 1)
+    check("Cave", "light sources: only the lamp on the DR, off until frame 18", "1 light; 0 W before frame 18; black sky", f"{len(Lo)} light, {math.degrees(Lo[0].spot_size):.0f} deg cone, blend {Lo[0].spot_blend:.1f}; {max(en[:3]):.0f} W before, on at 18: {'yes' if en[3] > 0 else 'no'}; sky {max(bg):.0f}", len(Lo) == 1 and max(en[:3]) == 0 and min(en[3:]) > 0 and max(bg) == 0)
     s2, stg, gr = ST.lander_states(.35); R = ST.egress_check(stg[6], gr); st_, last = 0., {}
     for s_, w, hw, z, dz in R: st_ = max(st_, abs(z - last.get(w, z))); last[w] = z
     hole = max(dz for s_, w, hw, z, dz in R if hw not in (0, 9) and hw >= 7) if any(hw in (7, 8) for _, _, hw, _, _ in R) else 0
     bare = sum(1 for s_, w, hw, z, dz in R if 0 < hw < 7 and dz > .02); check("Egress", "every wheel supported from deck to soil, 640 sampled footprints", "no unsupported footprint, steps < wheel radius / 4", f"{bare} unsupported, largest step {st_ * 1000:.0f} mm on a 156 mm wheel", bare == 0 and st_ < .020)
     m0 = [p.matrix_world.copy() for p in stg[5]["pivots"]]; stg[4]["pivots"][0].rotation_euler.x += .3; s2.view_layers[0].update(); check("Stages", "L00-L06 are independent copies", "others unchanged", "others unchanged", all(max(abs(v) for row in (p.matrix_world - q_) for v in row) < 1e-6 for p, q_ in zip(stg[5]["pivots"], m0)))
+    from mathutils.bvhtree import BVHTree
+    def quads(o, d_):
+        e_ = o.evaluated_get(d_); me_ = e_.to_mesh(); ls_ = np.empty(len(me_.loops), np.int32); me_.loops.foreach_get("vertex_index", ls_); k_ = np.empty(len(me_.polygons), np.int32); me_.polygons.foreach_get("loop_total", k_); e_.to_mesh_clear(); return ls_.reshape(-1, 4) if len(ls_) and (k_ == 4).all() else None
+    for nm, fr, gn in (("S4_Traverse", (20, 70), ("Mare", "rack")), ("S5_Rim", (1, 40, 80, 108), ("Mare", "Pit", "rack")), ("S7_Cave", (20, 60, 95), ("LavaTube",))):
+        sc_ = F.BUILD[nm](1.); bpy.context.window.scene = sc_; wh = [o for o in sc_.objects if o.type == "MESH" and "heel" in o.name]; gr_ = [o for o in sc_.objects if o.type == "MESH" and any(k_ in o.name for k_ in gn) and "Rock" not in o.name and "heel" not in o.name]; gaps = []
+        for f_ in fr:
+            sc_.frame_set(f_); d_ = bpy.context.evaluated_depsgraph_get(); W_ = {o.name: (lambda c_: c_[np.argsort(c_[:, 2])[:2500]])(verts(o, d_)) for o in wh}; al = np.concatenate(list(W_.values())); lo_, hi_ = al.min(0) - .3, al.max(0) + .3; top_ = {k_: np.full(len(c_), -1e9) for k_, c_ in W_.items()}
+            for g_ in gr_:
+                co_, q4 = verts(g_, d_), quads(g_, d_)
+                if q4 is None: continue
+                q4 = q4[((co_[:, :2] > lo_[:2]) & (co_[:, :2] < hi_[:2])).all(1)[q4].all(1)]
+                if not len(q4): continue
+                u_, iv = np.unique(q4, return_inverse=True); bv = BVHTree.FromPolygons(co_[u_].tolist(), iv.reshape(-1, 4).tolist())
+                for k_, c_ in W_.items():
+                    for i_, p_ in enumerate(c_):
+                        h_ = bv.ray_cast(Vector((p_[0], p_[1], p_[2] + .5)), Vector((0, 0, -1)))
+                        if h_[0]: top_[k_][i_] = max(top_[k_][i_], h_[0].z)
+            gaps += [float((c_[:, 2] - top_[k_]).min()) for k_, c_ in W_.items()]
+        check("Contact", f"{nm}: lowest point of every wheel against the soil, frames {', '.join(map(str, fr))}", "touching, pressed in by up to 20 mm", f"{-max(gaps) * 1000:.0f} to {-min(gaps) * 1000:.0f} mm deep, {len(gaps)} wheel positions", len(gaps) > 0 and -.020 <= min(gaps) and max(gaps) <= .0005); bpy.data.scenes.remove(sc_)
 print(f"{sum(r_[4] for r_ in rows)}/{len(rows)} checks pass, {time.time() - T0:.0f}s")
 rep = next((a_ for a_ in sys.argv[1:] if a_.endswith(".md")), None)
 if rep:
