@@ -58,7 +58,7 @@ def build_materials():
         T.done(dusty(T, P(T, col=c4(*col), metal=1.0, rough=rough, n=T.bump(s, .00012, strength=.5)), dust, .55, base=.16 if "Wheel" in name else 0., tone=(.082, .076, .069) if "Wheel" in name else (.125, .117, .108)))
 
     T = MT("HW_WhitePaint"); v = obj(T); k = nse(T, v, 60, 6, .7)
-    T.done(dusty(T, P(T, col=T.mix("RGBA", T.maprange(k, .35, .75, 0, 1), c4(.225, .222, .215), c4(.155, .149, .140)).outputs[2], rough=.50, spec=.45, n=T.bump(k, .0002, strength=.4)), .58, .6))
+    T.done(dusty(T, P(T, col=T.mix("RGBA", T.maprange(k, .35, .75, 0, 1), c4(.175, .172, .166), c4(.120, .115, .107)).outputs[2], rough=.52, spec=.40, n=T.bump(k, .0002, strength=.4)), .76, .6))
 
     T = MT("HW_FramePaint"); v = obj(T); k = nse(T, v, 45, 6, .7)             # thermal grey paint, chipped along the edges: no mirror glints on a 30 mm rail
     T.done(dusty(T, P(T, col=T.mix("RGBA", T.maprange(k, .30, .70, 0, 1), c4(.150, .148, .144), c4(.095, .092, .086)).outputs[2], rough=.62, spec=.35, n=T.bump(k, .0004, strength=.6)), .62, .5))
@@ -110,13 +110,13 @@ def build_materials():
     weave = T.math("MULTIPLY", wx, wy)
     k = nse(T, v, 3.2, 8, .62); k2 = nse(T, v, 40, 5, .7)
     base = T.mix("RGBA", T.maprange(k, .35, .68, 0, 1), c4(.300, .268, .214), c4(.200, .176, .140)).outputs[2]
-    base = T.mix("RGBA", T.math("MULTIPLY", seam, .60), base, c4(.150, .124, .092)).outputs[2]
+    base = T.mix("RGBA", T.math("MULTIPLY", seam, .60), base, c4(.110, .088, .062)).outputs[2]
     base = T.mix("RGBA", T.math("MULTIPLY", crease, .55), base, c4(.085, .074, .060)).outputs[2]
     # tension wrinkles: ridged, drawn out along the cloth, 2-6 cm apart; and soil picked up on earlier bounces
     wr = T.vec("ADD", T.vec("MULTIPLY", v, (7., 19., 11.)), T.vec("SCALE", T.node("ShaderNodeTexNoise", {"Vector": v, "Scale": 2.6, "Detail": 2.0}).outputs["Color"], scale=5.))
     ridge = lambda sc_, off: T.math("POWER", T.math("SUBTRACT", 1., T.math("ABSOLUTE", T.math("MULTIPLY", T.math("SUBTRACT", nse(T, T.vec("ADD", wr, (off, off, 0)), sc_, 2., .5), .5), 4.2)), clamp=True), 2.2)
     n = T.bump(T.math("ADD", ridge(1., 0.), T.math("MULTIPLY", ridge(2.3, 9.), .45)), T.math("MULTIPLY_ADD", T.attr("slack"), .0044, .0006), strength=.75)          # pressure pulls the cloth smooth; gathered cloth keeps its folds
-    n = T.bump(T.math("ADD", T.math("MULTIPLY", k2, .7), T.math("MULTIPLY", weave, .04)), .0035, n)
+    n = T.bump(T.math("ADD", T.math("MULTIPLY", k2, .7), T.math("MULTIPLY", weave, .04)), .0006, n)
     soil_ = T.math("MULTIPLY", T.maprange(T.math("ADD", nse(T, T.vec("ADD", v, (4.4, 1.9, 7.7)), 1.7, 3., .55), T.math("MULTIPLY", T.math("SUBTRACT", k2, .5), .55)), .47, .66, 0, .74), T.math("SUBTRACT", 1., T.math("MULTIPLY", crease, .6)))
     base = T.mix("RGBA", soil_, base, c4(.112, .104, .095)).outputs[2]
     st = T.math("GREATER_THAN", T.math("SINE", T.math("MULTIPLY", T.attr("stitch"), 700.)), .25)

@@ -9,7 +9,7 @@ from film_env import GN, MT, META
 FPS = 24
 SHOTS = {"S1_Abyss": 130, "S2_Arrival": 118, "S3_Opening": 130, "S4_Traverse": 96, "S5_Rim": 110, "S6_Descent": 86, "S7_Cave": 98}
 TRAVERSE_AZ = 278.0                              # S4 traverse, on the western approach: driving into the morning sun, raking light
-EXPOSURE = dict.fromkeys(SHOTS, .45); EXPOSURE.update(S1_Abyss=.80, S2_Arrival=.70, S5_Rim=.52, S7_Cave=.80)      # stops, applied in colour management
+EXPOSURE = dict.fromkeys(SHOTS, .45); EXPOSURE.update(S1_Abyss=.80, S2_Arrival=.70, S5_Rim=.45, S7_Cave=.58)      # stops, applied in colour management
 SUN = dict(S1_Abyss=22.0, S2_Arrival=22.0, S3_Opening=22.4, S4_Traverse=23.0, S5_Rim=28.0, S6_Descent=28.4)      # one lunar morning: the sun climbs 0.5 deg an hour, azimuth follows from latitude
 RIM_AZ, RIM_R = 335.0, 72.9                      # tether station on the north-western rim: level, sunlit ground, and its wall gets raking morning sun
 polar = lambda az, r: Vector((math.sin(math.radians(az)) * r, math.cos(math.radians(az)) * r, 0))
@@ -404,8 +404,8 @@ def s4(q=1.0):
     add_dust(sc, "S4_Grains", p, v, (f - 1) / FPS, .0006 + .0016 * rng.random(m) ** 4, zg - .004)
     lx, ly = (O + n * 15.5 - d * 5.2).to_2d(); L = place_lander(sc, G, lx, ly, .4); A.deploy(L)
     for i, pv in enumerate(L["pivots"]): pv.rotation_euler.x = math.radians(A.EGRESS_ANGLE if i == 0 else 2)
-    E.add_clods(sc, g, x, y, 5., 260, "Pebbles", 22); E.add_rocks(sc, g, "Stones", 1.0, .05, .40, x, y, 45, 5, .3, 23, clear=2.0); E.add_rocks(sc, g, "Boulders", .007, .5, 3.2, x, y, 420, 5, .3, 24, clear=9)
-    hero_stones(sc, G, [((O + d * a - n * b).x, (O + d * a - n * b).y, c_) for a, b, c_ in ((.62, .44, .055), (.10, .52, .03), (1.25, .33, .04), (-.55, -1.3, .16), (.9, -1.7, .24), (.25, -.75, .06), (1.6, -.62, .10), (.36, .60, .018), (.83, .50, .022))], 6)
+    E.add_clods(sc, g, x, y, 5., 260, "Pebbles", 22, lens=((O - d * .10 - n * .95).to_2d(), (O + d * 1.05 - n * .62).to_2d()), lens_r=.42); E.add_rocks(sc, g, "Stones", 1.0, .05, .40, x, y, 45, 5, .3, 23, clear=2.0); E.add_rocks(sc, g, "Boulders", .007, .5, 3.2, x, y, 420, 5, .3, 24, clear=9)
+    hero_stones(sc, G, [((O + d * a - n * b).x, (O + d * a - n * b).y, c_) for a, b, c_ in ((.10, .50, .025), (1.32, .30, .04), (-.55, -1.3, .16), (.9, -1.7, .24), (.25, -.75, .06), (1.6, -.62, .10))], 6)
     z = G.z(x, y); W = lambda u, v_, h: O + d * u - n * v_ + Vector((0, 0, z + h))
     rig_cam(sc, 32, {1: W(-.02, .92, .115), 50: W(.44, .80, .10), N: W(.98, .66, .13)}, {1: W(-.66, 0, .150), 50: W(-.02, 0, .150), N: W(.52, 0, .165)}, fstop=8.0, shk=(.0009, 30))
     return sc
@@ -429,7 +429,7 @@ def s5(q=1.0):
     sm = lambda s, o=0.: sum(G.z(*(O - OUT * (s + a) + TAN * (o + b)).to_2d()) for a in (-.03, 0, .03) for b in (-.012, .012)) / 6
     for f in range(0, N + 2):
         s = s_of(f); P = O - OUT * s; zl, zr = sm(s, -.101), sm(s, .101); z1 = sm(s + .10); z0 = sm(s - .16); pit = math.atan((z1 - z0) / .26)
-        Q = Quaternion((0, 0, 1), hd) @ Euler((pit, math.atan((zr - zl) / .202) * (-1 if True else 1), 0)).to_quaternion(); Q = Q if prev is None or Q.dot(prev) > 0 else -Q; prev = Q.copy()
+        Q = Quaternion((0, 0, 1), hd) @ Euler((pit, math.atan((zr - zl) / .202), 0)).to_quaternion(); Q = Q if prev is None or Q.dot(prev) > 0 else -Q; prev = Q.copy()
         D["root"].location = (P.x, P.y, (zl + zr) / 2 + A.DR_R - .005); D["root"].rotation_quaternion = Q
         D["root"].keyframe_insert("location", frame=f); D["root"].keyframe_insert("rotation_quaternion", frame=f)
         ex[f] = D["root"].location + Q @ Vector((0, -.156, -.006))
@@ -529,7 +529,10 @@ def lamp(sc, D, energy, cone=35):
     # beam optics like a car's low beam: intensity falls towards the ground so that near and far floor receive similar light (a bare lamp 5 cm up would burn out the first hand's breadth)
     L.use_nodes = True; T = E.Tree(L.node_tree); em = L.node_tree.nodes["Emission"]; y = T.node("ShaderNodeSeparateXYZ", {0: T.node("ShaderNodeTexCoord").outputs["Normal"]}).outputs[1]
     down = T.math("MAXIMUM", T.math("SUBTRACT", .17, T.math("MULTIPLY", y, BEAM_SIGN)), 0.); I = T.math("DIVIDE", 1., T.math("ADD", 1., T.math("POWER", T.math("DIVIDE", down, .13), 3.)))
-    L.node_tree.links.new(I.outputs[0], em.inputs["Strength"]); return o
+    nv = T.node("ShaderNodeTexCoord").outputs["Normal"]; ax = T.math("ARCCOSINE", T.math("MINIMUM", T.math("ABSOLUTE", T.node("ShaderNodeSeparateXYZ", {0: nv}).outputs[2]), 1.)); hot = T.math("EXPONENT", T.math("MULTIPLY", T.math("POWER", T.math("DIVIDE", ax, math.radians(cone) * .34), 2.), -1.))
+    mot = T.node("ShaderNodeTexNoise", {"Vector": T.vec("MULTIPLY", nv, (5., 5., 0.)), "Scale": 1.6, "Detail": 2.}).outputs[0]
+    I = T.math("MULTIPLY", I, T.math("MULTIPLY", T.math("MULTIPLY_ADD", hot, 1.15, .16), T.maprange(mot, .3, .7, .72, 1.28)))
+    L.node_tree.links.new(I.outputs[0] if hasattr(I, "outputs") else I, em.inputs["Strength"]); return o
 
 
 BEAM_SIGN = 1.

@@ -265,7 +265,7 @@ def pit_group():
         d = T.node("ShaderNodeTexVoronoi", {"Vector": T.vec("ADD", v, (off, off * 1.7, off * .6)), "Scale": 1.0, "Randomness": 1.}, feature="F1", distance="CHEBYCHEV").outputs["Distance"]
         return T.mul(T.sub(.42, d), amp)
     big = T.add(T.mul(blocks(2.7, .95, .95, .020, 3., True), inlay), T.mul(facet(1.35, .85, 11., (.5, .3, .9)), T.maprange(cell, .30, .60, 1, 0)))
-    small = T.add(T.mul(facet(.52, .30, 23., (1.1, .4, .2)), T.maprange(cell, .11, .22, 1, 0)), T.mul(facet(.19, .100, 37., (.3, .9, 1.4)), T.maprange(cell, .04, .08, 1, 0)), T.mul(facet(.07, .034, 51., (.8, .2, .6)), T.maprange(cell, .014, .028, 1, 0)))
+    small = T.add(T.mul(facet(.52, .30, 23., (1.1, .4, .2)), T.maprange(cell, .11, .22, 1, 0)), T.mul(facet(.19, .050, 37., (.3, .9, 1.4)), T.maprange(cell, .04, .08, 1, 0)), T.mul(facet(.07, .020, 51., (.8, .2, .6)), T.maprange(cell, .014, .028, 1, 0)))
     outc = T.node("ShaderNodeTexNoise", {"Vector": p, "Scale": .16, "Detail": 4.0, "Roughness": .6}).outputs[0]
     rock = T.math("MAXIMUM", T.mul(T.maprange(q, -.6, 1.0, 0, 1, interp="SMOOTHSTEP"), T.maprange(steep, 0, 1, .45, 1)), T.mul(T.maprange(T.add(outc, T.mul(q, .022)), .50, .60, 0, 1), T.maprange(q, -9., -2., 0, .55)))      # outcrops poke through the dust just above the lip
     hw = T.add(T.mul(T.height("wall_h", wuv), .20, I["Wall Relief"], steep), T.mul(T.height("rock_h", T.vec("ADD", wuv, (3.7, 1.9, 0))), gw, .6, I["Fine Relief"], steep))
@@ -334,7 +334,7 @@ def scatter_group():
     ng = bpy.data.node_groups.get("Film_Rock_Scatter_GN")
     if ng: return ng
     T = GN("Film_Rock_Scatter_GN", {"Rocks": bpy.data.collections["ROCK_LIBRARY"], "Density": 1.0, "Min Size": .01, "Max Size": .1, "Power": 3.0,
-                                    "Falloff X": 0., "Falloff Y": 0., "Radius": 10., "Sink": .3, "Seed": 1, "NPD Max": 1e6, "Clear Radius": 0., "Evenness": .03})
+                                    "Falloff X": 0., "Falloff Y": 0., "Radius": 10., "Sink": .3, "Seed": 1, "NPD Max": 1e6, "Clear Radius": 0., "Evenness": .03, "Lens A X": 1e6, "Lens A Y": 1e6, "Lens B X": 1e6, "Lens B Y": 1e6, "Lens Clearance": 0.})
     s = T.ng.interface.new_socket("Surface", in_out="INPUT", socket_type="NodeSocketObject")
     T.i["Surface"] = next(o for o in T.gi.outputs if o.name == "Surface")
     I = T.i
@@ -345,6 +345,8 @@ def scatter_group():
     clump = T.node("ShaderNodeTexNoise", {"Vector": T.vec("SCALE", p, scale=T.math("DIVIDE", 4.0, I["Radius"])), "Scale": 1.5, "Detail": 4.0}).outputs[0]
     dens = T.mul(dens, T.maprange(clump, .42, .66, I["Evenness"], 3.0))
     dens = T.mul(dens, T.math("LESS_THAN", T.named("npd"), I["NPD Max"]), T.math("GREATER_THAN", d, I["Clear Radius"]), T.math("GREATER_THAN", T.math("ABSOLUTE", T.xyz(T.node("GeometryNodeInputNormal").outputs[0])[2]), .70))          # nothing loose rests on a slope over 45 deg
+    pa, pb = T.cxyz(I["Lens A X"], I["Lens A Y"], 0.), T.cxyz(I["Lens B X"], I["Lens B Y"], 0.); ab = T.vec("SUBTRACT", pb, pa); ap = T.vec("SUBTRACT", T.vec("MULTIPLY", p, (1, 1, 0)), pa); dot = lambda u, v: T.vec("DOT_PRODUCT", u, v).outputs["Value"]
+    tt = T.math("DIVIDE", dot(ap, ab), T.math("MAXIMUM", dot(ab, ab), 1e-6), clamp=True); dens = T.mul(dens, T.math("GREATER_THAN", T.vec("LENGTH", T.vec("SUBTRACT", ap, T.vec("SCALE", ab, scale=tt))).outputs["Value"], I["Lens Clearance"]))          # no loose stone within a hand's reach of the camera path
     pts = T.node("GeometryNodeDistributePointsOnFaces", {"Mesh": surf, "Density": dens, "Seed": I["Seed"]}, distribute_method="RANDOM")
     seed = lambda k: T.math("ADD", I["Seed"], float(k))
     rv = T.out(T.node("FunctionNodeRandomValue", {"Seed": seed(3)}, data_type="FLOAT"), "Value")
@@ -396,7 +398,7 @@ def regolith(T, uv):
     col = T.vec("SCALE", (.122, .115, .107), scale=v).outputs[0]
     gm = T.math("SUBTRACT", 1.0, T.attr("geo_meso")); rest = T.math("SUBTRACT", T.math("MULTIPLY", micro, rng_of("micro_h")), T.math("MULTIPLY", T.math("MULTIPLY", T.tex("micro_lo_h", uv), rng_of("micro_lo_h")), T.attr("geo_micro"))); gd = T.math("MULTIPLY", T.math("SUBTRACT", 1.0, T.attr("geo_mid")), nmid)
     n = T.bump(T.math("MULTIPLY", T.tex("meso_h", T.vec("ADD", uv, (118., 301., 0))), gm), rng_of("meso_h"))
-    n = T.bump(T.math("MULTIPLY", mid, gd), rng_of("micro_h") * MID * .8, n)
+    n = T.bump(T.math("MULTIPLY", mid, gd), rng_of("micro_h") * MID * 1.35, n)
     n = T.bump(T.math("MULTIPLY", rest, near), 1.7, n, 1.)                                 # only what the mesh could not carry
     n = T.bump(T.math("MULTIPLY", T.tex("grain_h", uv), near), rng_of("grain_h") * 1.8, n, .8)
     return col, n
@@ -454,12 +456,13 @@ def build_materials():
     n2 = T.node("ShaderNodeTexNoise", {"Vector": tc, "Scale": 26.0, "Detail": 3.0, "Roughness": .7}).outputs[0]
     v = T.math("MULTIPLY", T.maprange(n1, .3, .7, .75, 1.25), T.math("MULTIPLY_ADD", oi.outputs["Random"], .30, .88))
     v = T.math("MULTIPLY", v, T.maprange(n2, .3, .7, .8, 1.2))
-    col = T.vec("SCALE", (.134, .126, .116), scale=v).outputs[0]
-    bn = T.bump(T.math("ADD", n1, T.math("MULTIPLY", n2, .22)), .10)
+    col = T.vec("SCALE", (.108, .101, .093), scale=v).outputs[0]
+    size = T.vec("LENGTH", T.node("ShaderNodeVectorTransform", {"Vector": (1., 0., 0.)}, vector_type="VECTOR", convert_from="OBJECT", convert_to="WORLD").outputs[0]).outputs["Value"]
+    bn = T.bump(T.math("ADD", n1, T.math("MULTIPLY", n2, .30)), T.math("MULTIPLY", size, .11))          # relief in proportion to the stone
     up = T.node("ShaderNodeSeparateXYZ", {0: geo.outputs["Normal"]}).outputs["Z"]
     skirt = T.maprange(T.math("ADD", T.node("ShaderNodeSeparateXYZ", {0: tc}).outputs["Z"], T.math("MULTIPLY", T.math("SUBTRACT", n1, .5), .6)), -.25, .10, .85, 0)      # soil banked against the foot
     dust = T.math("MAXIMUM", T.maprange(T.math("ADD", up, T.math("SUBTRACT", n1, .5)), .55, .95, 0, .75), skirt)
-    col = T.mix("RGBA", dust, col, (.115, .108, .101, 1)).outputs[2]
+    col = T.mix("RGBA", dust, col, (.083, .078, .073, 1)).outputs[2]          # the same dust as the ground around them
     T.done(principled(T, col, bn, .85, .25))
 
 
@@ -516,16 +519,16 @@ def add_pit(sc, theta=90., depth=0., around=2600, down=1500, d0=.1, outer=1.6, r
     return o
 
 
-def add_rocks(sc, surface, name, density, lo, hi, x, y, radius, power=3.0, sink=.3, seed=1, npd=1e6, clear=0., even=.03):
+def add_rocks(sc, surface, name, density, lo, hi, x, y, radius, power=3.0, sink=.3, seed=1, npd=1e6, clear=0., even=.03, lens=None, lens_r=0.):
     rock_collection()
     return add_gn(sc, f"{sc.name}_{name}", scatter_group(), {"Rocks": bpy.data.collections["ROCK_LIBRARY"], "Surface": surface, "Density": float(density),
                   "Min Size": float(lo), "Max Size": float(hi), "Power": float(power), "Falloff X": float(x), "Falloff Y": float(y), "Radius": float(radius),
-                  "Sink": float(sink), "Seed": seed, "NPD Max": float(npd), "Clear Radius": float(clear), "Evenness": float(even)})
+                  "Sink": float(sink), "Seed": seed, "NPD Max": float(npd), "Clear Radius": float(clear), "Evenness": float(even), **(dict(zip(("Lens A X", "Lens A Y", "Lens B X", "Lens B Y"), map(float, (*lens[0], *lens[1])))) if lens else {}), "Lens Clearance": float(lens_r)})
 
 
 def add_clods(sc, surface, x, y, radius=5.5, density=230, name="Clods", seed=61, **k):
     """crumbs of regolith and small stones that cover the ground everywhere between the larger ones"""
-    return add_rocks(sc, surface, name, density, .005, .055, x, y, radius, 5.5, .32, seed, even=.55, **k)
+    return add_rocks(sc, surface, name, density * 1.35, .004, .055, x, y, radius, 8., .36, seed, even=.30, **k)
 
 
 def camera(sc, name, lens=35, fstop=None, focus=None):
