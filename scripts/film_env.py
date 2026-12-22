@@ -479,7 +479,8 @@ def new_scene(name, cam_loc=(0, 0, 0)):
     c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.volume_bounces, c.transparent_max_bounces = 6, 3, 3, 4, 0, 8
     c.caustics_reflective = c.caustics_refractive = False
     c.sample_clamp_indirect = 4.0
-    c.use_light_tree = False
+    c.use_light_tree = True          # picks lights by strength: otherwise half the samples would go to the faint earthshine
+    c.use_animated_seed = True         # what noise is left moves like film grain instead of standing still on the screen
     sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = .45
     w = bpy.data.worlds.get("Film_Vacuum")
     if not w:

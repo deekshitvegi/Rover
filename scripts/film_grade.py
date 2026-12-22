@@ -55,9 +55,9 @@ def group():
     return g
 
 
-def detail(sc, keep=.85):
-    """the denoiser also wipes sub-pixel grain, dust and rock texture. Sunlit surfaces carry almost no sampling noise, so they keep the raw
-    render; the denoised picture is used where the light is indirect. Returns the socket to grade (scene must use its own render layers)"""
+def detail(sc, keep=.40):
+    """the denoiser also wipes sub-pixel grain, dust and rock texture. Sunlit surfaces carry little sampling noise, so part of the raw
+    render is kept there; the denoised picture is used where the light is indirect. Returns the socket to grade (scene must use its own render layers)"""
     sc.use_nodes = True; T = sc.node_tree; vl = sc.view_layers[0]; vl.cycles.denoising_store_passes = True
     rl = T.nodes.new("CompositorNodeRLayers"); rl.scene = sc; N = lambda t: T.nodes.new("CompositorNode" + t); L = T.links.new
     if "Noisy Image" not in rl.outputs: return rl.outputs[0]
