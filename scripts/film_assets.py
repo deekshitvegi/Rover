@@ -94,7 +94,7 @@ def build_materials():
     b1 = T.math("SINE", T.math("ADD", T.math("MULTIPLY", s.outputs[0], 1500.), T.math("MULTIPLY", s.outputs[1], 25.13)))
     b2 = T.math("SINE", T.math("SUBTRACT", T.math("MULTIPLY", s.outputs[0], 1500.), T.math("MULTIPLY", s.outputs[1], 25.13)))
     br = T.math("MAXIMUM", b1, b2)
-    T.done(P(T, col=T.mix("RGBA", T.maprange(br, -.2, 1, 0, 1), c4(.42, .20, .05), c4(.86, .56, .22)).outputs[2], rough=.6, sheen=.3, n=T.bump(br, .0004)))
+    T.done(P(T, col=T.mix("RGBA", T.maprange(br, -.2, 1, 0, 1), c4(.30, .15, .045), c4(.60, .37, .145)).outputs[2], rough=.6, sheen=.3, n=T.bump(br, .0004)))
 
     T = MT("HW_Webbing"); v = obj(T); s = T.node("ShaderNodeSeparateXYZ", {0: v})
     rb = T.math("SINE", T.math("MULTIPLY", T.math("ADD", s.outputs[0], s.outputs[1]), 2600.))

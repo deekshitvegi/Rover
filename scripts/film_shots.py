@@ -9,7 +9,7 @@ from film_env import GN, MT, META
 FPS = 24
 SHOTS = {"S1_Abyss": 130, "S2_Arrival": 118, "S3_Opening": 130, "S4_Traverse": 96, "S5_Rim": 110, "S6_Descent": 86, "S7_Cave": 98}
 TRAVERSE_AZ = 278.0                              # S4 traverse, on the western approach: driving into the morning sun, raking light
-EXPOSURE = dict.fromkeys(SHOTS, .45); EXPOSURE.update(S1_Abyss=.95, S2_Arrival=.70, S5_Rim=.62, S7_Cave=1.25)      # stops, applied in colour management
+EXPOSURE = dict.fromkeys(SHOTS, .45); EXPOSURE.update(S1_Abyss=.95, S2_Arrival=.70, S5_Rim=.52, S7_Cave=.80)      # stops, applied in colour management
 SUN = dict(S1_Abyss=22.0, S2_Arrival=22.0, S3_Opening=22.4, S4_Traverse=23.0, S5_Rim=28.0, S6_Descent=28.4)      # one lunar morning: the sun climbs 0.5 deg an hour, azimuth follows from latitude
 RIM_AZ, RIM_R = 335.0, 72.9                      # tether station on the north-western rim: level, sunlit ground, and its wall gets raking morning sun
 polar = lambda az, r: Vector((math.sin(math.radians(az)) * r, math.cos(math.radians(az)) * r, 0))
@@ -307,8 +307,8 @@ def s1(q=1.0):
     sc = begin("S1_Abyss")
     c = polar(5, 150)
     g = E.add_ground(sc, c.x, c.y, int(1900 * q), .22 / q); p = E.add_pit(sc, 235, 38, int(2400 * q), int(1100 * q), .115 / q); sc.cycles.diffuse_bounces = 2
-    E.add_rocks(sc, g, "Boulders", .016, .35, 3.4, 0, 60, 420, 5.5, .28, 5); E.add_rocks(sc, g, "Stones", .12, .12, .55, c.x, c.y, 230, 4, .25, 8)
-    E.add_rocks(sc, p, "Funnel", .17, .16, 2.2, 0, 0, 100, 5, .25, 9, npd=1.56)
+    E.add_rocks(sc, g, "Boulders", .016, .30, 3.4, 0, 60, 420, 7., .42, 5); E.add_rocks(sc, g, "Stones", .30, .07, .60, c.x, c.y, 230, 6.5, .36, 8, even=.25)
+    E.add_rocks(sc, p, "Funnel", .30, .12, 2.2, 0, 0, 100, 7, .34, 9, npd=1.56)
     a = polar(8, 1); b = polar(98, 1)                                                      # flight line heading south
     P = lambda along, side, z: a * along + b * side + Vector((0, 0, z))
     rig_cam(sc, 26, {1: P(330, 26, 15), 60: P(188, 14, 17), 100: P(92, 6, 33), 130: P(38, -2, 30)},
@@ -337,7 +337,7 @@ def s2(q=1.0):
     hit = log[log[:, 4] < -.45]; wt = hit[:, 3] ** .3 * (-hit[:, 4]) ** 1.2; Rn = np.array(R); vh = hit[:, 5:7] @ Rn[:2, :2].T; pc = np.c_[hit[:, 1:3], np.zeros(len(hit))] @ Rn.T + np.array(base); dust_material()
     me = bpy.data.meshes.new("S2_Contacts"); me.from_pydata(pc.tolist(), [], [])
     for k_, a_ in dict(share=wt / wt.sum(), t0=hit[:, 0], pen=hit[:, 3], vz=-hit[:, 4], vx=vh[:, 0], vy=vh[:, 1], zg=np.full(len(hit), zg), key=np.round(hit[:, 1] * 3) * 7.1 + np.round(hit[:, 2] * 3) * 3.3).items(): me.attributes.new(k_, "FLOAT", "POINT").data.foreach_set("value", np.asarray(a_, np.float32))
-    ej = bpy.data.objects.new("S2_Ejecta", me); sc.collection.objects.link(ej); m1 = ej.modifiers.new("Ejecta source", "NODES"); m1.node_group = ejecta_group(); set_mod(m1, Grains=int(1300000 * q)); m2 = ej.modifiers.new("Ballistic", "NODES"); m2.node_group = dust_group(); set_mod(m2, Material=bpy.data.materials["Film_Dust"])
+    ej = bpy.data.objects.new("S2_Ejecta", me); sc.collection.objects.link(ej); m1 = ej.modifiers.new("Ejecta source", "NODES"); m1.node_group = ejecta_group(); set_mod(m1, Grains=int(620000 * q)); m2 = ej.modifiers.new("Ballistic", "NODES"); m2.node_group = dust_group(); set_mod(m2, Material=bpy.data.materials["Film_Dust"])
     ky = np.round(hit[:, 1] / .42) * 1000 + np.round(hit[:, 2] / .42); best = [np.nonzero(ky == u)[0][np.argmax(hit[ky == u, 3])] for u in np.unique(ky)]; best = [i for i in best if hit[i, 3] > .035]        # deepest contact of every lobe print
     dm = bpy.data.meshes.new("S2_Footprints"); dm.from_pydata(pc[best].tolist(), [], []); dm.attributes.new("t0", "FLOAT", "POINT").data.foreach_set("value", hit[best, 0].astype(np.float32)); dm.attributes.new("pen", "FLOAT", "POINT").data.foreach_set("value", hit[best, 3].astype(np.float32))
     do = bpy.data.objects.new("S2_Footprints", dm); sc.collection.objects.link(do); print("S2 footprints", len(best), "max pen", round(float(hit[:, 3].max()), 2))
@@ -348,8 +348,9 @@ def s2(q=1.0):
     for k in range(len(imp) + 1):
         gk = g if k == 0 else g.copy(); gk.name = f"S2_Arrival_Mare_{k}"
         if k: gk.animation_data_clear(); sc.collection.objects.link(gk); m3 = gk.modifiers.new("Footprints", "NODES"); m3.node_group = dent_group(); set_mod(m3, Until=(turn[k + 1] - 12) / FPS); m3[ident(m3, "Contacts")] = do
-        pb = E.add_rocks(sc, gk, f"Pebbles_{k}", 55, .006, .045, x0, y0, 6, 3, .3, 2)
+        pb = E.add_clods(sc, gk, x0, y0, 7.5, 170, f"Pebbles_{k}", 2)
         for o_ in (gk, pb): key(o_, "hide_render", {1: k > 0, **({turn[k]: False} if k else {}), turn[k + 1]: True}, "CONSTANT")
+    sc.render.motion_blur_shutter = .25
     W = lambda x, y, z: base + R @ Vector((x, y, z)); px = lambda f: sim[min(f, len(sim) - 1)][0]
     print("S2 impacts at frames", imp, "end", px(N), "ground", round(float(zg), 2))
     cam, t = rig_cam(sc, 32, {1: W(10.3, -2.75, 1.12), 60: W(10.25, -2.70, 1.10), N: W(9.95, -2.45, 1.02)},
@@ -379,7 +380,7 @@ def s3(q=1.0):
     for ob in list(c.objects) + [ob for ob in sc.objects if "LANDER" in ob.name and "BAG" not in ob.name]: ob["clean"] = .82                      # it has been sealed inside until now
     key(r["head"], "rotation_euler", {98: math.radians(-52), 124: math.radians(24)}, index=2)
     for h in headlights(sc, r, None, 45.0): key(h.data, "energy", {111: 0., 112: 45., 113: 8., 115: 45.}, "CONSTANT")
-    E.add_rocks(sc, g, "Pebbles", 60, .006, .045, x, y, 6.5, 3, .3, 12); E.add_rocks(sc, g, "Stones", .9, .05, .42, x, y, 45, 5, .3, 13, clear=4.6); E.add_rocks(sc, g, "Boulders", .006, .5, 3, x, y, 400, 5, .3, 14, clear=9)
+    E.add_clods(sc, g, x, y, 6.5, 210, "Pebbles", 12); E.add_rocks(sc, g, "Stones", .9, .05, .42, x, y, 45, 5, .3, 13, clear=4.6); E.add_rocks(sc, g, "Boulders", .006, .5, 3, x, y, 400, 5, .3, 14, clear=9)
     z = L["z"]; o = lambda az, d, h: Vector((x, y, z + h)) + polar(az - 111, d)
     rig_cam(sc, 30, {1: o(300, 3.35, .55), 45: o(286, 3.75, .85), 90: o(270, 3.30, 1.10), N: o(258, 2.05, .62)}, {1: o(0, 0, .80), 45: o(0, 0, .62), 90: o(0, 0, .30), N: o(0, 0, .235)}, fstop=4.0, shk=(.006, 34))
     return sc
@@ -403,7 +404,7 @@ def s4(q=1.0):
     add_dust(sc, "S4_Grains", p, v, (f - 1) / FPS, .0006 + .0016 * rng.random(m) ** 4, zg - .004)
     lx, ly = (O + n * 15.5 - d * 5.2).to_2d(); L = place_lander(sc, G, lx, ly, .4); A.deploy(L)
     for i, pv in enumerate(L["pivots"]): pv.rotation_euler.x = math.radians(A.EGRESS_ANGLE if i == 0 else 2)
-    E.add_rocks(sc, g, "Pebbles", 110, .005, .038, x, y, 4.2, 3, .3, 22); E.add_rocks(sc, g, "Stones", 1.0, .05, .40, x, y, 45, 5, .3, 23, clear=2.0); E.add_rocks(sc, g, "Boulders", .007, .5, 3.2, x, y, 420, 5, .3, 24, clear=9)
+    E.add_clods(sc, g, x, y, 5., 260, "Pebbles", 22); E.add_rocks(sc, g, "Stones", 1.0, .05, .40, x, y, 45, 5, .3, 23, clear=2.0); E.add_rocks(sc, g, "Boulders", .007, .5, 3.2, x, y, 420, 5, .3, 24, clear=9)
     hero_stones(sc, G, [((O + d * a - n * b).x, (O + d * a - n * b).y, c_) for a, b, c_ in ((.62, .44, .055), (.10, .52, .03), (1.25, .33, .04), (-.55, -1.3, .16), (.9, -1.7, .24), (.25, -.75, .06), (1.6, -.62, .10), (.36, .60, .018), (.83, .50, .022))], 6)
     z = G.z(x, y); W = lambda u, v_, h: O + d * u - n * v_ + Vector((0, 0, z + h))
     rig_cam(sc, 32, {1: W(-.02, .92, .115), 50: W(.44, .80, .10), N: W(.98, .66, .13)}, {1: W(-.66, 0, .150), 50: W(-.02, 0, .150), N: W(.52, 0, .165)}, fstop=8.0, shk=(.0009, 30))
@@ -449,8 +450,8 @@ def s5(q=1.0):
         for ff, vv in seq.items(): sk.value = vv; sk.keyframe_insert("value", frame=ff)
     for fc in t.data.shape_keys.animation_data.action.fcurves:
         for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
-    E.add_rocks(sc, g, "Pebbles", 70, .006, .042, O.x, O.y, 6, 3, .3, 32); E.add_rocks(sc, g, "Stones", 1.1, .05, .45, O.x, O.y, 45, 5, .3, 33, clear=6.5); hero_stones(sc, G, [((O - OUT * a + TAN * b).x, (O - OUT * a + TAN * b).y, c_) for a, b, c_ in ((1.5, -1.1, .16), (3.4, 1.5, .22), (4.9, -.95, .13), (.7, 1.0, .05), (2.6, -.75, .07), (-.55, .25, .035))], 9); E.add_rocks(sc, g, "Boulders", .010, .5, 3.0, O.x, O.y, 380, 5, .3, 34, clear=9)
-    E.add_rocks(sc, p, "Funnel", .20, .14, 1.9, 0, 0, 100, 5, .25, 35, npd=1.28)
+    E.add_clods(sc, g, O.x, O.y, 6.5, 230, "Pebbles", 32); E.add_rocks(sc, g, "Stones", 1.1, .05, .45, O.x, O.y, 45, 5, .3, 33, clear=6.5); hero_stones(sc, G, [((O - OUT * a + TAN * b).x, (O - OUT * a + TAN * b).y, c_) for a, b, c_ in ((1.5, -1.1, .16), (3.4, 1.5, .22), (4.9, -.95, .13), (.7, 1.0, .05), (2.6, -.75, .07), (-.55, .25, .035))], 9); E.add_rocks(sc, g, "Boulders", .010, .5, 3.0, O.x, O.y, 380, 5, .3, 34, clear=9)
+    E.add_rocks(sc, p, "Funnel", .34, .11, 1.9, 0, 0, 100, 7, .34, 35, npd=1.28)
     z = r["root"].location.z; W = lambda o, t_, h: O + OUT * o + TAN * t_ + Vector((0, 0, z + h))
     cams = {1: (.42, 1.18, .24), 40: (.80, 1.42, .42), 78: (1.35, 1.62, .95), N: (1.60, 1.60, 1.50)}; aim = {1: (43, -5.), 40: (34, -8.), 78: (25, -14.), N: (18, -19.)}         # crane up beside the anchored rover while the descender leaves, until the shaft opens below
     tg = {f: W(cams[f][0] - 4 * math.cos(math.radians(a_)), cams[f][1] - 4 * math.sin(math.radians(a_)), cams[f][2] + 4 * math.tan(math.radians(p_))) for f, (a_, p_) in aim.items()}
@@ -516,7 +517,7 @@ def s6(q=1.0):
     W = lambda f, i_, t_, h: Vector(D_loc(f)) + inn * i_ + w.t * t_ + Vector((0, 0, h))
     def D_loc(f): return w.d * (Mz[f] - A.DR_R) + Vector((0, 0, zs[f]))
     foc = A.empty(sc.collection, "S6_Focus", D["root"], (0, 0, 0), .05)
-    rig_cam(sc, 27, {1: W(1, .62, -.70, .62), 40: W(40, .74, -.62, .02), N: W(N, .66, -.40, -.62)}, {1: W(1, -.05, .05, -.10), 40: W(40, 0, .05, .04), N: W(N, -.02, .06, .20)}, fstop=5.6, focus=foc, shk=(.004, 24))
+    rig_cam(sc, 27, {1: W(1, .62, .56, .62), 40: W(40, .74, .52, .02), N: W(N, .66, .36, -.62)}, {1: W(1, -.05, -.05, -.10), 40: W(40, 0, -.05, .04), N: W(N, -.02, -.06, .20)}, fstop=5.6, focus=foc, shk=(.004, 24))      # on the side away from the sun: the light crosses the rock and the vehicle
     return sc
 
 
@@ -527,7 +528,7 @@ def lamp(sc, D, energy, cone=35):
     o = bpy.data.objects.new(L.name, L); sc.collection.objects.link(o); o.parent = D["lamp"]; o.rotation_euler = (math.radians(90), 0, 0)
     # beam optics like a car's low beam: intensity falls towards the ground so that near and far floor receive similar light (a bare lamp 5 cm up would burn out the first hand's breadth)
     L.use_nodes = True; T = E.Tree(L.node_tree); em = L.node_tree.nodes["Emission"]; y = T.node("ShaderNodeSeparateXYZ", {0: T.node("ShaderNodeTexCoord").outputs["Normal"]}).outputs[1]
-    down = T.math("MAXIMUM", T.math("SUBTRACT", .17, T.math("MULTIPLY", y, BEAM_SIGN)), 0.); I = T.math("DIVIDE", 1., T.math("ADD", 1., T.math("POWER", T.math("DIVIDE", down, .20), 3.)))
+    down = T.math("MAXIMUM", T.math("SUBTRACT", .17, T.math("MULTIPLY", y, BEAM_SIGN)), 0.); I = T.math("DIVIDE", 1., T.math("ADD", 1., T.math("POWER", T.math("DIVIDE", down, .13), 3.)))
     L.node_tree.links.new(I.outputs[0], em.inputs["Strength"]); return o
 
 
@@ -557,7 +558,14 @@ def tube_group():
     p = T.pos(); fw = T.named("floor"); q3 = T.xyz(p)
     rub = T.node("ShaderNodeTexNoise", {"Vector": T.vec("MULTIPLY", p, (1, 1, 0)), "Scale": .55, "Detail": 7., "Roughness": .55}).outputs[0]
     zf = T.add(fl - .10, T.mul(T.sub(rub, .5), T.maprange(T.math("ABSOLUTE", T.sub(q3[0], T.mul(T.math("SINE", T.mul(q3[1], .11)), 1.7))), .7, 2.6, .26, 1.0)), T.mul(T.height("rock_h", T.vec("ADD", p, (4.7, 9.3, 0)), scale=2.6), T.maprange(T.math("ABSOLUTE", T.add(q3[0], .15)), .35, 1.5, .22, .90, interp="SMOOTHSTEP")), T.mul(T.height("micro_lo_h", p), 1.2), T.mul(T.math("POWER", T.math("DIVIDE", T.sub(q3[0], T.mul(T.math("SINE", T.mul(q3[1], .11)), 1.7)), 5.), 4.), .7))
-    disp = T.vec("SCALE", T.node("GeometryNodeInputNormal"), scale=T.mul(T.add(T.mul(T.height("wall_h", uv), .30), T.mul(T.height("rock_h", T.vec("ADD", uv, (2.2, 5.1, 0)), scale=1.1), .80)), T.sub(1., fw)))
+    pw = T.vec("ADD", p, T.vec("SCALE", T.vec("SUBTRACT", T.node("ShaderNodeTexNoise", {"Vector": p, "Scale": .5, "Detail": 2.0}).outputs["Color"], (.5, .5, .5)), scale=.5))
+    def facet(size, amp, off, rot, squash=1.):
+        """broken basalt: flat fracture faces in 3D, the same at every distance (a map laid along the tube would stretch where it opens out)"""
+        v = T.node("ShaderNodeVectorRotate", {"Vector": T.vec("MULTIPLY", pw, (1 / size, 1 / size, squash / size)), "Rotation": rot}, rotation_type="EULER_XYZ").outputs[0]
+        d = T.node("ShaderNodeTexVoronoi", {"Vector": T.vec("ADD", v, (off, off * 1.7, off * .6)), "Scale": 1.0, "Randomness": 1.}, feature="F1", distance="CHEBYCHEV").outputs["Distance"]
+        return T.mul(T.sub(.42, d), amp)
+    swell = T.mul(T.math("SUBTRACT", T.node("ShaderNodeTexNoise", {"Vector": T.vec("MULTIPLY", p, (.5, .5, 1.6)), "Scale": .9, "Detail": 5.0, "Roughness": .6}).outputs[0], .5), 1.0)
+    disp = T.vec("SCALE", T.node("GeometryNodeInputNormal"), scale=T.mul(T.add(swell, facet(1.25, .52, 3., (.2, .1, .5), 1.8), facet(.50, .22, 11., (1.0, .3, .2)), facet(.20, .085, 23., (.3, .8, 1.3)), facet(.08, .030, 37., (.7, .2, .5))), T.sub(1., fw), -1.))
     g = T.node("GeometryNodeSetPosition", {"Geometry": g, "Offset": disp})
     q4 = T.xyz(T.pos()); g = T.node("GeometryNodeSetPosition", {"Geometry": g, "Position": T.cxyz(q4[0], q4[1], T.mix("FLOAT", fw, q4[2], zf))})
     g = T.store(T.store(T.store(T.store(g, "geo_meso", 1.), "geo_micro", 0.9), "geo_mid", 1.), "npd", T.maprange(fw, .4, .6, 9., 0.)); g = T.node("GeometryNodeSetMaterial", {"Geometry": T.node("GeometryNodeSetShadeSmooth", {0: g}), "Material": I["Material"]})
@@ -566,11 +574,14 @@ def tube_group():
 
 def cave_material():
     if bpy.data.materials.get("Film_CaveRock"): return
-    T = MT("Film_CaveRock"); w = T.attr("wuv", "Vector"); geo = T.node("ShaderNodeNewGeometry"); al = T.tex("wall_a", w); al2 = T.tex("rock_a", T.vec("ADD", w, (2.2, 5.1, 0)), 1.1); R_ = E.rng_of("rock_h")
+    T = MT("Film_CaveRock"); w = T.attr("wuv", "Vector"); geo = T.node("ShaderNodeNewGeometry"); ps = geo.outputs["Position"]; al = T.tex("rock_a", ps, 3.1, box=.3); al2 = T.tex("rock_a", T.vec("ADD", ps, (2.2, 5.1, 0)), 1.1, box=.3); R_ = E.rng_of("rock_h")
     t = T.node("ShaderNodeTexNoise", {"Vector": geo.outputs["Position"], "Scale": .8, "Detail": 5., "Roughness": .6}).outputs[0]
-    v = T.math("MULTIPLY", T.math("MULTIPLY_ADD", al, .9, .35), T.math("MULTIPLY_ADD", al2, 1.3, .30)); rc = T.mix("RGBA", T.maprange(t, .40, .62, 0, 1), (.080, .075, .072, 1), (.108, .086, .068, 1)).outputs[2]    # oxidised lava lining
-    n = T.bump(T.tex("rock_h", T.vec("ADD", w, (2.2, 5.1, 0)), 1.1), R_ * 1.1 * .45); n = T.bump(T.tex("rock_h", T.vec("ADD", w, (1.1, 7.3, 0)), .16), R_ * .16, n)
-    rock = E.principled(T, T.vec("SCALE", rc, scale=v).outputs[0], n, T.maprange(t, .35, .65, .60, .90), .25); fp = T.vec("MULTIPLY", geo.outputs["Position"], (1, 1, 0)); c, n2 = E.regolith(T, fp)
+    v = T.math("MULTIPLY", T.math("MULTIPLY_ADD", al, .9, .35), T.math("MULTIPLY_ADD", al2, 1.3, .30)); rc = T.mix("RGBA", T.maprange(t, .40, .62, 0, 1), (.060, .057, .055, 1), (.080, .066, .054, 1)).outputs[2]    # oxidised lava lining
+    vs = T.node("ShaderNodeTexVoronoi", {"Vector": geo.outputs["Position"], "Scale": 62., "Randomness": 1.}, feature="F1").outputs["Distance"]; vm = T.maprange(T.node("ShaderNodeTexNoise", {"Vector": geo.outputs["Position"], "Scale": 5., "Detail": 4.}).outputs[0], .40, .62, .05, .42)
+    ves = T.math("SUBTRACT", 1., T.maprange(T.math("DIVIDE", vs, vm), .55, 1., 0, 1)); fine = T.node("ShaderNodeTexNoise", {"Vector": geo.outputs["Position"], "Scale": 420., "Detail": 3., "Roughness": .7}).outputs[0]          # gas bubbles 2-8 mm, and the grain of the crystals
+    v = T.math("MULTIPLY", T.math("MULTIPLY", v, T.math("SUBTRACT", 1., T.math("MULTIPLY", ves, .55))), T.maprange(fine, .3, .7, .66, 1.34))
+    n = T.bump(T.tex("rock_h", T.vec("ADD", ps, (2.2, 5.1, 0)), 1.1, box=.3), R_ * 1.1 * .9); n = T.bump(T.tex("rock_h", T.vec("ADD", ps, (1.1, 7.3, 0)), .16, box=.3), R_ * .16, n); n = T.bump(T.math("SUBTRACT", T.math("MULTIPLY", fine, .30), ves), .0035, n)
+    rock = E.principled(T, T.vec("SCALE", rc, scale=v).outputs[0], n, T.maprange(t, .35, .65, .42, .80), .45); fp = T.vec("MULTIPLY", geo.outputs["Position"], (1, 1, 0)); c, n2 = E.regolith(T, fp)
     of = T.vec("ADD", fp, (4.7, 9.3, 0)); ft = T.tex("rock_a", of, 2.6); f2 = T.tex("rock_a", fp, .55)          # breakdown slabs under a thin, uneven film of dust
     n3 = T.bump(T.tex("rock_h", fp, .30), R_ * .30, T.bump(T.tex("rock_h", of, 2.6), R_ * 2.6 * .30, n2)); fc_ = T.vec("SCALE", T.vec("SCALE", c, scale=T.math("MULTIPLY_ADD", ft, 1.1, .30)).outputs[0], scale=T.math("MULTIPLY_ADD", f2, 1.0, .5)).outputs[0]
     T.done(T.node("ShaderNodeMixShader", {0: T.attr("floor"), 1: rock, 2: E.matte(T, fc_, n3)}).outputs[0])
@@ -608,10 +619,10 @@ def s7(q=1.0):
     E.add_rocks(sc, tb, "Breakdown", 5.0, .03, .60, 0, 11.2, 9.4, 5, .3, 41, npd=1.); E.add_rocks(sc, tb, "Gravel", 240, .005, .030, 0, .6, 4.5, 3, .35, 42, npd=1.); E.add_rocks(sc, tb, "Cobbles", 11, .04, .16, -.1, .7, 5., 3, .3, 43, npd=1., clear=1.35)
     L = lamp(sc, D, 0., 60); E0 = 3000.; on = 18                                                   # the only light in the scene: DR lamp, 0.3 blend, cone opened from the plan's 35 deg starting value to 60 deg so the lit floor begins at the wheels. Before it is switched on the frame is black
     key(L.data, "energy", {1: 0., on: E0}, "CONSTANT")
-    key(L, "rotation_euler", {1: math.radians(79), N: math.radians(80)}, index=0); key(L, "rotation_euler", {1: math.radians(-60), 34: math.radians(-60), 84: math.radians(-22), N: math.radians(-20)}, index=2)          # the lamp turns from the open conduit to the near wall
+    key(L, "rotation_euler", {1: math.radians(79), N: math.radians(80)}, index=0); key(L, "rotation_euler", {1: math.radians(-60), 34: math.radians(-60), 80: math.radians(-3), N: math.radians(0)}, index=2)          # the lamp turns from the open conduit to the near wall
     D["led"].data = D["led"].data.copy(); D["led"].data.materials[0] = bpy.data.materials["HW_LED"]; D["led"].data.name = "DR_Lamp_Lit"; D["led"].hide_render = False; key(D["led"], "hide_render", {1: True, on: False}, "CONSTANT")
     z = G.z(-.25, 0); W = lambda u, v_, h: X0 + d * u + n * v_ + Vector((0, 0, z + h))
-    rig_cam(sc, 19, {1: W(-1.00, .34, .13), 40: W(-.96, .32, .14), N: W(-.36, .13, .20)}, {1: W(.65, .16, .15), 40: W(.70, .15, .14), N: W(1.50, .08, .07)}, fstop=8.0, focus=D["root"], shk=(.003, 28))      # low behind the descender: it is a silhouette against the rock that its own lamp picks out
+    rig_cam(sc, 19, {1: W(-1.00, .34, .13), 40: W(-.96, .32, .14), N: W(-.42, .12, .085)}, {1: W(.65, .16, .15), 40: W(.70, .15, .14), N: W(1.50, .02, .30)}, fstop=8.0, focus=D["root"], shk=(.003, 28))      # low behind the descender: it is a silhouette against the rock that its own lamp picks out
     return sc
 
 

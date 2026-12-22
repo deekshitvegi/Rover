@@ -5,7 +5,7 @@ import bpy
 LOOK = dict(bloom=.10, threshold=1.6, size=.62, distort=-.012, dispersion=.010, vignette=.42, grain=.085)
 
 
-SOFT = {"S1_Abyss": .88, "S5_Rim": .90, "S6_Descent": .92, "S7_Cave": .68, "CONOPS_R5_Closed_Cave": .68}        # log-contrast before the film curve (pivot .7): keeps light scattered into the shaft, and a lamp a hand-width above rock, inside the range of the film
+SOFT = {"S1_Abyss": .88, "S5_Rim": .90, "S6_Descent": .92, "S7_Cave": .62, "CONOPS_R5_Closed_Cave": .70}        # log-contrast before the film curve (pivot .7): keeps light scattered into the shaft, and a lamp a hand-width above rock, inside the range of the film
 
 
 def group():
@@ -55,14 +55,29 @@ def group():
     return g
 
 
+def detail(sc, keep=.85):
+    """the denoiser also wipes sub-pixel grain, dust and rock texture. Sunlit surfaces carry almost no sampling noise, so they keep the raw
+    render; the denoised picture is used where the light is indirect. Returns the socket to grade (scene must use its own render layers)"""
+    sc.use_nodes = True; T = sc.node_tree; vl = sc.view_layers[0]; vl.cycles.denoising_store_passes = True
+    rl = T.nodes.new("CompositorNodeRLayers"); rl.scene = sc; N = lambda t: T.nodes.new("CompositorNode" + t); L = T.links.new
+    if "Noisy Image" not in rl.outputs: return rl.outputs[0]
+    bw = N("RGBToBW"); L(rl.outputs["Image"], bw.inputs[0]); mr = N("MapRange"); mr.use_clamp = True; L(bw.outputs[0], mr.inputs[0])
+    for i, v in zip((1, 2, 3, 4), (.06, .30, 0., keep)): mr.inputs[i].default_value = v
+    lim = N("MixRGB"); lim.blend_type = "ADD"; lim.inputs[0].default_value = 1.; L(rl.outputs["Image"], lim.inputs[1]); L(rl.outputs["Image"], lim.inputs[2])          # no sample brighter than twice its surroundings
+    dk = N("MixRGB"); dk.blend_type = "DARKEN"; dk.inputs[0].default_value = 1.; L(rl.outputs["Noisy Image"], dk.inputs[1]); L(lim.outputs[0], dk.inputs[2])
+    mx = N("MixRGB"); L(mr.outputs[0], mx.inputs[0]); L(rl.outputs["Image"], mx.inputs[1]); L(dk.outputs[0], mx.inputs[2])
+    for i, n in enumerate((rl, bw, mr, lim, dk, mx)): n.location = (-1300 + 210 * i, 0 if i % 2 else -300)
+    return mx.outputs[0]
+
+
 def apply(sc, source=None, name=None):
     """source None: grade the scene's own render; else an image datablock"""
     sc.use_nodes = True; T = sc.node_tree; T.nodes.clear()
-    if source is None: s = T.nodes.new("CompositorNodeRLayers"); s.scene = sc
-    else: s = T.nodes.new("CompositorNodeImage"); s.image = source
+    if source is None: out = detail(sc); s = next(n for n in T.nodes if n.type == "R_LAYERS")
+    else: s = T.nodes.new("CompositorNodeImage"); s.image = source; out = s.outputs[0]
     g = T.nodes.new("CompositorNodeGroup"); g.node_tree = group(); g.location = (320, 0)
     c = T.nodes.new("CompositorNodeComposite"); c.location = (620, 0)
-    k = SOFT.get(name or sc.name); out = s.outputs[0]
+    k = SOFT.get(name or sc.name)
     if k:
         gm = T.nodes.new("CompositorNodeGamma"); gm.inputs["Gamma"].default_value = k; ex = T.nodes.new("CompositorNodeExposure"); ex.inputs["Exposure"].default_value = (1 - k) * math.log2(.7)
         T.links.new(out, gm.inputs["Image"]); T.links.new(gm.outputs[0], ex.inputs["Image"]); out = ex.outputs[0]; gm.location, ex.location = (0, -260), (160, -260)

@@ -4,6 +4,7 @@ import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import film_shots as F
+import film_grade as FG
 
 out, shots, width, spp, thr = sys.argv[1], sys.argv[2].split(","), int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
 part, parts = map(int, (sys.argv[6] if len(sys.argv) > 6 else "0/1").split("/")); limit = float(sys.argv[7]) if len(sys.argv) > 7 else 1e9; T0 = time.time(); only = {int(x) for x in sys.argv[8].split(",")} if len(sys.argv) > 8 else None
@@ -13,7 +14,8 @@ for name in shots:
     if not todo: continue
     sc = F.BUILD[name](1.0); r = sc.render; bpy.context.window.scene = sc
     r.resolution_x, r.resolution_y, r.resolution_percentage = width, round(width * 804 / 1920 / 2) * 2, 100
-    r.threads_mode, r.threads, r.use_compositing, r.use_sequencer = "FIXED", thr, False, False
+    r.threads_mode, r.threads, r.use_compositing, r.use_sequencer = "FIXED", thr, True, False
+    sc.use_nodes = True; sc.node_tree.nodes.clear(); o = FG.detail(sc); sc.node_tree.links.new(o, sc.node_tree.nodes.new("CompositorNodeComposite").inputs[0])          # linear, ungraded
     sc.cycles.samples = spp; sc.cycles.adaptive_threshold = .02; sc.cycles.adaptive_min_samples = min(8, spp)
     im = r.image_settings; im.file_format, im.color_mode, im.color_depth, im.exr_codec = "OPEN_EXR", "RGB", "16", "DWAA"
     for f in todo:
