@@ -11,6 +11,7 @@ SHOTS = {"S1_Abyss": 130, "S2_Arrival": 118, "S3_Opening": 130, "S4_Traverse": 9
 TRAVERSE_AZ = 278.0                              # S4 traverse, on the western approach: driving into the morning sun, raking light
 EXPOSURE = dict.fromkeys(SHOTS, .45); EXPOSURE.update(S1_Abyss=.80, S2_Arrival=.70, S5_Rim=.45, S7_Cave=.58)      # stops, applied in colour management
 SUN = dict(S1_Abyss=22.0, S2_Arrival=22.0, S3_Opening=22.4, S4_Traverse=23.0, S5_Rim=28.0, S6_Descent=28.4)      # one lunar morning: the sun climbs 0.5 deg an hour, azimuth follows from latitude
+STATION = 332.84, 73.7                       # where the parent rover parks in S5: the most level spot near the tether azimuth (4 cm rms over 5 x 3 m)
 RIM_AZ, RIM_R = 335.0, 72.9                      # tether station on the north-western rim: level, sunlit ground, and its wall gets raking morning sun
 polar = lambda az, r: Vector((math.sin(math.radians(az)) * r, math.cos(math.radians(az)) * r, 0))
 OUT = polar(RIM_AZ, 1.0); TAN = Vector((OUT.y, -OUT.x, 0))          # radial outward, clockwise tangent
@@ -288,6 +289,22 @@ def tether(sc, name, pts, r=A.TETHER_D / 2, res=6):
     cu.use_fill_caps = True; o = bpy.data.objects.new(name, cu); sc.collection.objects.link(o); return o
 
 
+def follow(t, line, ends, span, last=False):
+    """tether shape for every frame: the line is worked out from frame 0 on, smoothed in time, and its end is then put exactly on the guide of the moving rover (the correction fades out along the free `span` in metres)"""
+    from scipy.ndimage import gaussian_filter1d
+    L = np.array([line(e) for e in ends], float); E_ = np.array([tuple(e) for e in ends]); L = L[:, ::-1] if last else L
+    S = gaussian_filter1d(L, 2.5, axis=0, mode="nearest"); arc = np.r_[0., np.cumsum(np.linalg.norm(np.diff(S[0], axis=0), axis=1))]; w = np.clip(1 - arc / span, 0, 1)
+    S += (E_ - S[:, 0])[:, None] * w[None, :, None]; S = S[:, ::-1] if last else S
+    for q, co in zip(t.data.splines[0].points, S[0]): q.co = (*co, 1)
+    t.shape_key_add(name="Basis"); n = len(ends)
+    for f in range(1, n):
+        sk = t.shape_key_add(name=f"f{f}"); sk.interpolation = "KEY_LINEAR"; [setattr(kp, "co", co) for kp, co in zip(sk.data, S[f])]
+        for ff, vv in ((f - 1, 0.), (f, 1.), (f + 1, 0.)):
+            if ff < n: sk.value = vv; sk.keyframe_insert("value", frame=ff)
+    for fc in t.data.shape_keys.animation_data.action.fcurves:
+        for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
+
+
 def begin(name, sun=True, **k):
     A.build_materials(); E.rock_collection(); sc = E.new_scene(name); sc.view_settings.exposure = 0.; sc.frame_start, sc.frame_end = 1, SHOTS[name]
     if sun: E.add_sun(sc, el=SUN.get(name, 28.), **k)
@@ -417,16 +434,18 @@ def rim_station(G_pit, r_from=74.0):
 
 
 def s5(q=1.0):
-    sc = begin("S5_Rim"); N = SHOTS[sc.name]; O = OUT * RIM_R; head = math.radians(-RIM_AZ)                                  # PR faces away, anchor toward the pit
-    g = E.add_ground(sc, O.x, O.y, int(1700 * q), .008 / q, cut=1.24)
+    sc = begin("S5_Rim"); N = SHOTS[sc.name]; RIM_AZ, RIM_R = STATION; OUT = polar(RIM_AZ, 1.0); TAN = Vector((OUT.y, -OUT.x, 0)); O = OUT * RIM_R; head = math.radians(-RIM_AZ)                                  # PR faces away, anchor toward the pit
+    g = E.add_ground(sc, O.x, O.y, int(1700 * q), .008 / q, cut=1.24, relief=True)
     p = E.add_pit(sc, 90 - 197, 40, int(2200 * q), int(1000 * q), .125 / q, outer=1.30, bench=1.4); sc.cycles.diffuse_bounces = 2
     G = E.Ground(sc, g, O.x, O.y, 20); d = OUT; n = Vector((math.cos(head), math.sin(head), 0))
     c = subcoll(sc, "PR_Anchor"); r = A.build_pr(c, "S5_PR", with_dr=False); mods = tracks(sc, g, G, O, head, -.55, 2.6, .0045 / max(q, .5), Depth=.0080, Berm=.0022); drive(r, G, O, head, lambda f: 0.0, (1,))
     for ob, md in mods: md[ident(md, "Progress")] = 9.0
+    for ob in c.objects: ob["clean"] = -.55                                                                              # it has driven here: more dust than the default
     headlights(sc, r, None, 20.0); dmods = tracks(sc, g, G, O, math.radians(-(RIM_AZ + 180)), .42, 1.98, .0030 / max(q, .5), .046, A.DR_TRACK, "DR_", Depth=.0052, Berm=.0018, **{"Half Width": .0215})
     ex = {}; c2 = subcoll(sc, "DR"); D = A.build_dr(c2, "S5_DR", left=199.); D["root"].rotation_mode = "QUATERNION"; hd = math.radians(-(RIM_AZ + 180)); prev = None
     s_of = lambda f: .98 + .36 * (f - 1) / FPS; pts = {}
-    sm = lambda s, o=0.: sum(G.z(*(O - OUT * (s + a) + TAN * (o + b)).to_2d()) for a in (-.03, 0, .03) for b in (-.012, .012)) / 6
+    def sm(s, o=0.):                                                                                               # a wheel rides on the higher grains of its footprint
+        h = [G.z(*(O - OUT * (s + a) + TAN * (o + b)).to_2d()) for a in (-.03, 0, .03) for b in (-.012, .012)]; return .6 * sum(h) / 6 + .4 * max(h)
     for f in range(0, N + 2):
         s = s_of(f); P = O - OUT * s; zl, zr = sm(s, -.101), sm(s, .101); z1 = sm(s + .10); z0 = sm(s - .16); pit = math.atan((z1 - z0) / .26)
         Q = Quaternion((0, 0, 1), hd) @ Euler((pit, math.atan((zr - zl) / .202), 0)).to_quaternion(); Q = Q if prev is None or Q.dot(prev) > 0 else -Q; prev = Q.copy()
@@ -437,23 +456,15 @@ def s5(q=1.0):
     roll(dmods, {f: s_of(f) + .004 for f in (0, N + 1)})
     # tether: taut line between anchor and winch, draped over the shoulder of the funnel (shape keys follow the DR)
     aw = r["root"].location + r["root"].rotation_quaternion @ Vector((0, -.199, A.PR_R + .052))                        # the bollard ring on the tilted rover
-    def line(f):
-        e = ex[f]; K = 60; P = [aw.lerp(e, i / (K - 1)) for i in range(K)]; zz = np.array([G.z(p.x, p.y) for p in P]) + .004; hull = np.maximum([p.z for p in P], zz); hull[0], hull[-1] = aw.z, e.z
+    def line(e):
+        K = 60; P = [aw.lerp(e, i / (K - 1)) for i in range(K)]; zz = np.array([G.z(p.x, p.y) for p in P]) + .004; hull = np.maximum([p.z for p in P], zz); hull[0], hull[-1] = aw.z, e.z
         for _ in range(60): hull[1:-1] = np.maximum(zz[1:-1], .5 * (hull[:-2] + hull[2:]))                             # pull taut over contacts
         return [(p.x, p.y, z_) for p, z_ in zip(P, hull)]
-    fr = [1, N // 3, 2 * N // 3, N + 1]; t = tether(sc, "S5_Tether", line(fr[0])); t.shape_key_add(name="Basis")
-    for k, f in enumerate(fr[1:]):
-        sk = t.shape_key_add(name=f"f{f}"); sk.interpolation = "KEY_LINEAR"
-        for kp, co in zip(sk.data, line(f)): kp.co = co
-        seq = {fr[k]: 0., f: 1.}
-        if k + 2 < len(fr): seq[fr[k + 2]] = 0.
-        for ff, vv in seq.items(): sk.value = vv; sk.keyframe_insert("value", frame=ff)
-    for fc in t.data.shape_keys.animation_data.action.fcurves:
-        for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
-    E.add_clods(sc, g, O.x, O.y, 6.5, 230, "Pebbles", 32); E.add_rocks(sc, g, "Stones", 1.1, .05, .45, O.x, O.y, 45, 5, .3, 33, clear=6.5); hero_stones(sc, G, [((O - OUT * a + TAN * b).x, (O - OUT * a + TAN * b).y, c_) for a, b, c_ in ((1.5, -1.1, .16), (3.4, 1.5, .22), (4.9, -.95, .13), (.7, 1.0, .05), (2.6, -.75, .07), (-.55, .25, .035))], 9); E.add_rocks(sc, g, "Boulders", .010, .5, 3.0, O.x, O.y, 380, 5, .3, 34, clear=9)
+    t = tether(sc, "S5_Tether", line(ex[0])); follow(t, line, [ex[f] for f in range(N + 2)], .45, last=True)
+    E.add_clods(sc, g, O.x, O.y, 6.5, 230, "Pebbles", 32, even=.08); E.add_rocks(sc, g, "Stones", 1.1, .05, .45, O.x, O.y, 45, 5, .3, 33, clear=6.5); hero_stones(sc, G, [((O - OUT * a + TAN * b).x, (O - OUT * a + TAN * b).y, c_) for a, b, c_ in ((1.5, -1.1, .16), (3.4, 1.5, .22), (4.9, -.95, .13), (.7, 1.0, .05), (2.6, -.75, .07), (-.55, .25, .035))], 9); E.add_rocks(sc, g, "Boulders", .010, .5, 3.0, O.x, O.y, 380, 5, .3, 34, clear=9)
     E.add_rocks(sc, p, "Funnel", .34, .11, 1.9, 0, 0, 100, 7, .34, 35, npd=1.28)
     z = r["root"].location.z; W = lambda o, t_, h: O + OUT * o + TAN * t_ + Vector((0, 0, z + h))
-    cams = {1: (.42, 1.18, .24), 40: (.80, 1.42, .42), 78: (1.35, 1.62, .95), N: (1.60, 1.60, 1.50)}; aim = {1: (43, -5.), 40: (34, -8.), 78: (25, -14.), N: (18, -19.)}         # crane up beside the anchored rover while the descender leaves, until the shaft opens below
+    cams = {1: (.42, 1.18, .24), 40: (.80, 1.42, .42), 78: (1.35, 1.62, .95), N: (1.60, 1.60, 1.50)}; aim = {1: (43, -5.), 40: (34, -8.), 78: (25, -15.), N: (19, -21.5)}         # crane up beside the anchored rover while the descender leaves, until the shaft opens below
     tg = {f: W(cams[f][0] - 4 * math.cos(math.radians(a_)), cams[f][1] - 4 * math.sin(math.radians(a_)), cams[f][2] + 4 * math.tan(math.radians(p_))) for f, (a_, p_) in aim.items()}
     rig_cam(sc, 22, {f: W(*v) for f, v in cams.items()}, tg, shk=(.004, 30))
     return sc
@@ -502,15 +513,7 @@ def s6(q=1.0):
         L = np.linspace(ed_, rad[-1] - .02, K); L = np.minimum(ed_ + (rad[-1] - .02 - ed_) * u, rad); L[0] = ed_; wt = np.diff(z); wt = wt[1:] / (wt[1:] + wt[:-1])
         for _ in range(1500): L[1:-1] = np.minimum(rad[1:-1], wt * L[:-2] + (1 - wt) * L[2:])                    # pull taut, stay in front of the rock
         return [tuple(w.d * r_ + w.t * (off * (1 - i)) + Vector((0, 0, zz))) for i, r_, zz in zip(u, L, z)]
-    fr = [1, 15, 29, 43, 57, 71, N + 1]; t = tether(sc, "S6_Tether", line(ex[1])); t.shape_key_add(name="Basis")
-    for k, f in enumerate(fr[1:]):
-        sk = t.shape_key_add(name=f"f{f}"); sk.interpolation = "KEY_LINEAR"
-        for kp, co in zip(sk.data, line(ex[f])): kp.co = co
-        seq = {fr[k]: 0., f: 1.}
-        if k + 2 < len(fr): seq[fr[k + 2]] = 0.
-        for ff, vv in seq.items(): sk.value = vv; sk.keyframe_insert("value", frame=ff)
-    for fc in t.data.shape_keys.animation_data.action.fcurves:
-        for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
+    t = tether(sc, "S6_Tether", line(ex[0])); follow(t, line, ex, 1.2)
     rng = np.random.default_rng(4); m = int(2600 * q); f = rng.uniform(-24, N, m); i = f.clip(0, N).astype(int); side = rng.choice([-1, 1], m); pp = np.array([ex[j] for j in i]); td, dn = np.array(w.t), np.array(w.d)
     pp = pp + td * (side * .101 + rng.uniform(-.022, .022, m))[:, None] + np.array([0, 0, -.17]) - dn * rng.uniform(.0, .02, m)[:, None]; pp[:, 2] -= np.where(f < 0, 0, 0)
     v = -dn * np.abs(rng.normal(.05, .06, m))[:, None] + td * rng.normal(0, .05, m)[:, None]; v[:, 2] = rng.uniform(-.1, .08, m); add_dust(sc, "S6_Grains", pp, v, (f - 1) / FPS, .0004 + .0011 * rng.random(m) ** 6, np.full(m, -999.))
@@ -610,15 +613,7 @@ def s7(q=1.0):
         K = 70; b = X0 - d * 7.0 - n * .8; P = [e.lerp(b, (i / (K - 1)) ** 1.4) for i in range(K)]; out = [tuple(e)]
         for i, p in enumerate(P[1:]): out.append((p.x + .02 * math.sin(i * .5), p.y, max(G.z(p.x, p.y) + .003, e.z - .10 * i)))
         return out
-    t = tether(sc, "S7_Tether", line(ex[1])); t.shape_key_add(name="Basis"); prev_f = 1; frs = [1, 40, 62, 80, N]; sks = []
-    for k, f in enumerate(frs[1:]):
-        sk = t.shape_key_add(name=f"f{f}")
-        for kp, co in zip(sk.data, line(ex[f])): kp.co = co
-        seq = {frs[k]: 0., f: 1.}
-        if k + 2 < len(frs): seq[frs[k + 2]] = 0.
-        for ff, vv in seq.items(): sk.value = vv; sk.keyframe_insert("value", frame=ff)
-    for fc in t.data.shape_keys.animation_data.action.fcurves:
-        for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
+    t = tether(sc, "S7_Tether", line(ex[0])); follow(t, line, ex, .35)
     E.add_rocks(sc, tb, "Breakdown", 5.0, .03, .60, 0, 11.2, 9.4, 5, .3, 41, npd=1.); E.add_rocks(sc, tb, "Gravel", 240, .005, .030, 0, .6, 4.5, 3, .35, 42, npd=1.); E.add_rocks(sc, tb, "Cobbles", 11, .04, .16, -.1, .7, 5., 3, .3, 43, npd=1., clear=1.35)
     L = lamp(sc, D, 0., 60); E0 = 3000.; on = 18                                                   # the only light in the scene: DR lamp, 0.3 blend, cone opened from the plan's 35 deg starting value to 60 deg so the lit floor begins at the wheels. Before it is switched on the frame is black
     key(L.data, "energy", {1: 0., on: E0}, "CONSTANT")

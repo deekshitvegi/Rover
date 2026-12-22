@@ -134,7 +134,7 @@ def funnel_z(T, npd):
     return T.maprange(c, 0, 1, -spec.FUNNEL_DEPTH, 0), m
 
 
-def ground_layers(T, p, cell, npd):
+def ground_layers(T, p, cell, npd, level=False):
     """relief shared by plain and funnel. returns z, geo_meso, geo_micro weights"""
     fz, fm = funnel_z(T, npd)
     far = T.maprange(npd, 2.2, 9.0, 0, 1, interp="SMOOTHSTEP")
@@ -145,7 +145,9 @@ def ground_layers(T, p, cell, npd):
     zmes = T.mul(T.height("meso_h", T.vec("ADD", p, (118., 301., 0))), gm, creep)
     zmic = T.mul(T.height("micro_lo_h", p), gi)
     gd = T.maprange(cell, .05, .20, 1, 0)
-    zmid = T.mul(T.height("micro_h", mid_uv(T, p), scale=MID), gd, .8, cr2)
+    hm = T.mul(T.height("micro_h", mid_uv(T, p), scale=MID), .8)
+    if level: hm = T.math("MINIMUM", hm, T.add(T.mul(hm, .16), .030))                                          # the map's pebbles would grow into 20 cm cones at this scale: only the hollows keep their full height
+    zmid = T.mul(hm, gd, cr2)
     keep = lambda w, k: T.sub(1., T.mul(T.sub(1., w), k))                                                      # what the bump map still has to add
     return T.add(fz, zmac, zmes, zmic, zmid), keep(gm, creep), gi, keep(gd, cr2), fm
 
@@ -161,7 +163,7 @@ def ground_group():
     ng = bpy.data.node_groups.get("Film_Mare_GN")
     if ng: return ng
     T = GN("Film_Mare_GN", {"Center X": 0., "Center Y": 0., "Cells": 1800, "First Cell": .006, "Growth": .004,
-                            "Cut Below NPD": 1.55, "Material": bpy.data.materials["Film_Regolith"]})
+                            "Cut Below NPD": 1.55, "Mesh Relief": 1., "Material": bpy.data.materials["Film_Regolith"]})
     I = T.i
     g = T.node("GeometryNodeMeshGrid", {"Size X": 2., "Size Y": 2., "Vertices X": I["Cells"], "Vertices Y": I["Cells"]})
     s = T.xyz(T.pos()); half = T.math("DIVIDE", I["Cells"], 2.)
@@ -172,15 +174,15 @@ def ground_group():
         return T.math("ADD", T.mul(T.math("SIGN", u), r), c), T.mul(e, I["First Cell"])
     x, cx = warp(s[0], I["Center X"]); y, cy = warp(s[1], I["Center Y"])
     cell = T.math("MAXIMUM", cx, cy)
-    g = T.node("GeometryNodeSetPosition", {"Geometry": g.outputs[0], "Position": T.cxyz(x, y, 0.)})
-    g = T.store(g, "cell", cell)
+    g = T.store(g.outputs[0], "cell", T.mix("FLOAT", I["Mesh Relief"], 1e6, cell))                                                                        # before the points move: afterwards the field would be worked out from the new positions
+    g = T.node("GeometryNodeSetPosition", {"Geometry": g, "Position": T.cxyz(x, y, 0.)})
     p = T.pos(); q = T.xyz(p)
     ang = T.math("ARCTAN2", q[1], q[0])
     npd = T.math("DIVIDE", T.vec("LENGTH", p).outputs["Value"], lip_radius(T, ang))
     g = T.store(g, "npd", npd)
     g = T.node("GeometryNodeDeleteGeometry", {"Geometry": g, "Selection": T.math("LESS_THAN", T.named("npd"), I["Cut Below NPD"])}, domain="POINT")
     p = T.pos()
-    z, gm, gi, gd, fm = ground_layers(T, p, T.named("cell"), T.named("npd"))
+    z, gm, gi, gd, fm = ground_layers(T, p, T.named("cell"), T.named("npd"), level=True)
     r2 = T.math("POWER", T.vec("DISTANCE", p, T.cxyz(I["Center X"], I["Center Y"], 0.)).outputs["Value"], 2.)
     z = T.sub(z, T.math("DIVIDE", r2, 2 * MOON_R))
     g = T.store(T.store(T.store(g, "geo_meso", gm), "geo_micro", gi), "geo_mid", gd)
@@ -504,10 +506,11 @@ def add_sun(sc, az=None, el=SUN_EL, energy=16.0, fill=4e-5):
     return o
 
 
-def add_ground(sc, cx, cy, cells=1800, d0=.006, extent=12000., cut=1.55):
+def add_ground(sc, cx, cy, cells=1800, d0=.006, extent=12000., cut=1.55, relief=False):
+    """relief: craters from 13 cm to 6.5 m are real hollows in the mesh near the centre; without it they come from the bump map alone (flatter ground, for level landing and driving)"""
     build_materials()
     return add_gn(sc, sc.name + "_Mare", ground_group(), {"Center X": float(cx), "Center Y": float(cy), "Cells": cells, "First Cell": d0,
-                  "Growth": grade_k(cells / 2, d0, extent), "Cut Below NPD": float(cut), "Material": bpy.data.materials["Film_Regolith"]})
+                  "Growth": grade_k(cells / 2, d0, extent), "Cut Below NPD": float(cut), "Mesh Relief": float(relief), "Material": bpy.data.materials["Film_Regolith"]})
 
 
 def add_pit(sc, theta=90., depth=0., around=2600, down=1500, d0=.1, outer=1.6, relief=1.0, floor=True, fine=1.0, butt=1.0, ragged=1.0, bench=1.0):
@@ -527,9 +530,9 @@ def add_rocks(sc, surface, name, density, lo, hi, x, y, radius, power=3.0, sink=
                   "Sink": float(sink), "Seed": seed, "NPD Max": float(npd), "Clear Radius": float(clear), "Evenness": float(even), **(dict(zip(("Lens A X", "Lens A Y", "Lens B X", "Lens B Y"), map(float, (*lens[0], *lens[1])))) if lens else {}), "Lens Clearance": float(lens_r)})
 
 
-def add_clods(sc, surface, x, y, radius=5.5, density=230, name="Clods", seed=61, **k):
+def add_clods(sc, surface, x, y, radius=5.5, density=230, name="Clods", seed=61, even=.30, **k):
     """crumbs of regolith and small stones that cover the ground everywhere between the larger ones"""
-    return add_rocks(sc, surface, name, density * 1.35, .004, .055, x, y, radius, 8., .36, seed, even=.30, **k)
+    return add_rocks(sc, surface, name, density * 1.35, .004, .055, x, y, radius, 8., .36, seed, even=even, **k)
 
 
 def camera(sc, name, lens=35, fstop=None, focus=None):
