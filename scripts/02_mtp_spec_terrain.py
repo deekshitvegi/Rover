@@ -196,6 +196,16 @@ def build_geometry(material):
                                         "True": VIEWPORT_SUBDIV_LEVEL}, input_type="INT", label="Viewport / render level")
     g = T.node("GeometryNodeSubdivideMesh", {"Mesh": g, "Level": lvl})
 
+    # ---- the opening is cut while the plane is still flat. Not in the PDF: the cut follows the square grid, and its 0.78 m stair-steps would run
+    #      down the whole wall, so the rim points are moved onto the true outline (Norm_Pit_Dist = 1) before anything is displaced
+    d0 = pit_distance(T, pos())
+    g = T.node("GeometryNodeDeleteGeometry", {"Geometry": g, "Selection": T.math("LESS_THAN", d0, 1.0)}, domain="FACE")
+    k0 = T.math("DIVIDE", 1.0, d0)
+    edge0 = T.node("FunctionNodeBooleanMath", {0: T.node("FunctionNodeCompare", {2: T.node("GeometryNodeInputMeshEdgeNeighbors").outputs[0], 3: 1}, data_type="INT", operation="EQUAL"),
+                                              1: T.math("LESS_THAN", d0, 1.35)}, operation="AND", label="Edge of the cut")
+    g = T.node("GeometryNodeStoreNamedAttribute", {"Geometry": g, "Name": "cut_edge", "Value": edge0}, data_type="BOOLEAN", domain="EDGE")      # kept on the edges: asked for on points, the neighbour count is averaged and misses the inner corners
+    g = T.node("GeometryNodeSetPosition", {"Geometry": g, "Selection": named("cut_edge", "BOOLEAN"), "Position": T.vec("MULTIPLY", pos(), T.node("ShaderNodeCombineXYZ", {"X": k0, "Y": k0, "Z": 1.0}), label="Onto the outline")})
+
     # ---- Phase B: mare undulation, craters, funnel
     p = pos()
     hfac, cA, cB = mare_layers(T, p)
@@ -213,8 +223,7 @@ def build_geometry(material):
     g = store(g, "pit_wall", "FLOAT", "FACE", 0.0)
     dist = named("NormPitDist")
 
-    # ---- Phase C: cut the opening, extrude the overhanging wall ring by ring
-    g = T.node("GeometryNodeDeleteGeometry", {"Geometry": g, "Selection": T.math("LESS_THAN", dist, 1.0)}, domain="FACE")
+    # ---- Phase C: extrude the overhanging wall ring by ring
     upper = g
     en = T.node("GeometryNodeInputMeshEdgeNeighbors")
     rim = T.node("FunctionNodeBooleanMath", {0: T.node("FunctionNodeCompare", {2: en.outputs[0], 3: 1}, data_type="INT", operation="EQUAL"),
@@ -251,7 +260,14 @@ def build_geometry(material):
     w = T.node("GeometryNodeSetPosition", {"Geometry": w, "Selection": ex.outputs["Top"], "Offset": off})
     T.put(ro, "Geometry", w); T.put(ro, "Rim_Edges", ex.outputs["Top"])
     T.put(ro, "Step", T.math("ADD", ri.outputs["Step"], 1))
-    g = ro.outputs["Geometry"]
+    # not in the PDF: the 2 m rings are divided again (0.5 m in the render), because the lava-bed noise of Phase D has detail finer than 2 m and would turn into a comb
+    sep = T.node("GeometryNodeSeparateGeometry", {"Geometry": ro.outputs["Geometry"], "Selection": T.math("GREATER_THAN", named("pit_wall"), .5)}, domain="FACE")
+    fine = T.node("GeometryNodeSwitch", {"Switch": T.node("GeometryNodeIsViewport"), "False": 2, "True": 1}, input_type="INT", label="Wall detail, viewport / render")
+    fine = T.node("GeometryNodeSubdivideMesh", {"Mesh": sep.outputs[0], "Level": fine})
+    jw = T.node("GeometryNodeJoinGeometry")
+    for x in (sep.outputs[1], fine.outputs[0]):
+        T.l.new(x, jw.inputs[0])
+    g = jw.outputs[0]
 
     inward = T.vec("MULTIPLY", pos(), (-1, -1, 0))
     bad = T.node("FunctionNodeBooleanMath", {

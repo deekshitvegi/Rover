@@ -29,6 +29,8 @@ No stock models, textures or footage.
 
 ## Open it
 
+The film (42 MB) and the master `.blend` (263 MB) are too large for this repository and are handed over separately; both can be rebuilt with the scripts below.
+
 Blender **4.5 LTS**. The master `.blend` has all maps and the sound packed inside.
 
 * `FILM_EDIT` is the 720-frame timeline, built live from the seven shot scenes: *Render > Render Animation* makes the whole film.
@@ -36,6 +38,12 @@ Blender **4.5 LTS**. The master `.blend` has all maps and the sound packed insid
 * The three scenes from the execution plan: `CONOPS_R5_Lander_States` (stages L00–L06, seven cameras on frames 1–7),
   `CONOPS_R5_Overview_TetraLander` and `CONOPS_R5_Closed_Cave`.
 * `MTP_Terrain_Spec` is the terrain built to the specification PDF.
+
+## How realistic is it?
+
+An AI reviewer that looked at still frames scored the film **6.5 / 10**, where 10 means "I would believe it is a real photo from the Moon"
+and 5 means "good CG". By shot: flight 6.5, landing 6.3, opening 6.2, drive 6.8, rim 6.8, descent 6.5, cave 6.5. No full frame passes as a photograph. The main tells are the
+evenly clean rover, rock that is too rounded for basalt, and the smooth lamp beam. After that review the tether in the descent was corrected; it was not scored again.
 
 ## Accuracy
 
@@ -47,6 +55,8 @@ Known differences from the documents:
 
 * The descender's lamp cone is 60°, wider than the plan's suggested starting value of 35°, so the beam covers the floor ahead.
 * The terrain PDF's undulation formula gives a one-sided offset. It was re-centred so the plain varies by about ±3 m as its text asks.
+* The terrain PDF cuts the opening out of a square 0.78 m grid and builds the wall from 2 m rings, which leaves stair-steps and a comb pattern on the wall.
+  `MTP_Terrain_Spec` moves the rim points onto the true outline and divides the rings again. The dimensions stay as specified.
 * Craters smaller than about 6 m are real hollows in the ground of `S5_Rim`. In `S1`–`S4` they are only shaded on (bump), so the ground there is
   flatter than the real mare. The larger craters, the pit and the stones are geometry in every shot.
 * Mass (10 kg limit), anchoring force, landing survival and actuator ratings cannot be judged from a visual model.

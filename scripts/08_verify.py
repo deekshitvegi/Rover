@@ -120,7 +120,7 @@ if "--fast" not in sys.argv:
                         if h_[0]: top_[k_][i_] = max(top_[k_][i_], h_[0].z)
             per = {k_: float((c_[:, 2] - top_[k_]).min()) for k_, c_ in W_.items()}; [aloft.get(k_, gaps).append(v_) for k_, v_ in per.items()]
         if fr: check("Contact", f"{nm}: lowest point of every wheel against the soil, frames {', '.join(map(str, fr))}", "touching, pressed in by up to 20 mm", f"{-max(gaps) * 1000:.0f} to {-min(gaps) * 1000:.0f} mm deep, {len(gaps)} wheel positions" + (f"; wheels of the carried DR {min(map(min, aloft.values())) * 1000:.0f} mm or more above it" if aloft else ""), len(gaps) > 0 and -.020 <= min(gaps) and max(gaps) <= .0005 and all(min(v_) > .02 for v_ in aloft.values()))
-        te_, ex_ = (next((o for o in sc_.objects if o.name.endswith(k_)), None) for k_ in ("_Tether", "_TetherExit")); off = []
+        te_, ex_ = (next((o for o in sc_.objects if o.name.split(".")[0].endswith(k_)), None) for k_ in ("_Tether", "_TetherExit")); off = []
         for f_ in range(1, F.SHOTS[nm] + 1, 3) if nm in ("S5_Rim", "S6_Descent", "S7_Cave") else ():
             sc_.frame_set(f_); d_ = bpy.context.evaluated_depsgraph_get(); off.append(float(np.linalg.norm(verts(te_, d_) - np.array(ex_.evaluated_get(d_).matrix_world.translation), axis=1).min()))
         if off: check("Tether", f"{nm}: the line ends at the guide of the moving descender, every third frame", "gap up to 3 mm", f"{max(off) * 1000:.1f} mm at most, {len(off)} frames", max(off) <= .003)
