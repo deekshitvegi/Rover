@@ -440,7 +440,7 @@ def s5(q=1.0):
     G = E.Ground(sc, g, O.x, O.y, 20); d = OUT; n = Vector((math.cos(head), math.sin(head), 0))
     c = subcoll(sc, "PR_Anchor"); r = A.build_pr(c, "S5_PR", with_dr=False); mods = tracks(sc, g, G, O, head, -.55, 2.6, .0045 / max(q, .5), Depth=.0080, Berm=.0022); drive(r, G, O, head, lambda f: 0.0, (1,))
     for ob, md in mods: md[ident(md, "Progress")] = 9.0
-    for ob in c.objects: ob["clean"] = -.55                                                                              # it has driven here: more dust than the default
+    for ob in c.objects: ob["clean"] = -.10                                                                              # it has driven here: more dust than the default
     headlights(sc, r, None, 20.0); dmods = tracks(sc, g, G, O, math.radians(-(RIM_AZ + 180)), .42, 1.98, .0030 / max(q, .5), .046, A.DR_TRACK, "DR_", Depth=.0052, Berm=.0018, **{"Half Width": .0215})
     ex = {}; c2 = subcoll(sc, "DR"); D = A.build_dr(c2, "S5_DR", left=199.); D["root"].rotation_mode = "QUATERNION"; hd = math.radians(-(RIM_AZ + 180)); prev = None
     s_of = lambda f: .98 + .36 * (f - 1) / FPS; pts = {}
