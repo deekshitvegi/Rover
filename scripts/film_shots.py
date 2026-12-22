@@ -289,11 +289,11 @@ def tether(sc, name, pts, r=A.TETHER_D / 2, res=6):
     cu.use_fill_caps = True; o = bpy.data.objects.new(name, cu); sc.collection.objects.link(o); return o
 
 
-def follow(t, line, ends, span, last=False):
+def follow(t, line, ends, span, last=False, sig=2.5):
     """tether shape for every frame: the line is worked out from frame 0 on, smoothed in time, and its end is then put exactly on the guide of the moving rover (the correction fades out along the free `span` in metres)"""
     from scipy.ndimage import gaussian_filter1d
     L = np.array([line(e) for e in ends], float); E_ = np.array([tuple(e) for e in ends]); L = L[:, ::-1] if last else L
-    S = gaussian_filter1d(L, 2.5, axis=0, mode="nearest"); arc = np.r_[0., np.cumsum(np.linalg.norm(np.diff(S[0], axis=0), axis=1))]; w = np.clip(1 - arc / span, 0, 1)
+    S = gaussian_filter1d(L, sig, axis=0, mode="nearest") if sig else L.copy(); arc = np.r_[0., np.cumsum(np.linalg.norm(np.diff(S[0], axis=0), axis=1))]; w = np.clip(1 - arc / span, 0, 1)
     S += (E_ - S[:, 0])[:, None] * w[None, :, None]; S = S[:, ::-1] if last else S
     for q, co in zip(t.data.splines[0].points, S[0]): q.co = (*co, 1)
     t.shape_key_add(name="Basis"); n = len(ends)
@@ -506,14 +506,17 @@ def s6(q=1.0):
         Q = Matrix((xax, y, zz)).transposed().to_quaternion(); Q = Q if prev is None or Q.dot(prev) > 0 else -Q; prev = Q.copy(); D["root"].location, D["root"].rotation_quaternion = pos, Q
         D["root"].keyframe_insert("location", frame=int(f)); D["root"].keyframe_insert("rotation_quaternion", frame=int(f)); ex.append(pos + Q @ Vector((0, -.156, -.006)))
         for wl, sg in zip(D["wheels"], (-1, 1)): wl.rotation_euler.x = sg * s_of(f) / A.DR_R; wl.keyframe_insert("rotation_euler", frame=int(f), index=0)
-    # tether up to the lip: straight, lifted off any bulge it touches
+    # tether up to the lip: a loaded line is straight and bends only where rock pushes on it. In the vertical plane that is the convex envelope of the rock face, so it is solved exactly
     def line(e):
-        K = 260; u = np.linspace(0, 1, K) ** 1.6; z = e.z + (-19.6 - e.z) * u; off = (e - w.d * e.dot(w.d) - Vector((0, 0, e.z))).dot(w.t); ed_ = e.dot(w.d)
-        rad = np.array([min(w.r(off * (1 - i) + dt, zz + dz, 60.) for dt in (-.006, .006) for dz in (-.01, .01)) for i, zz in zip(u, z)]) - .008; rad = np.minimum(rad, np.minimum(np.r_[rad[1:], rad[-1]], np.r_[rad[0], rad[:-1]]))
-        L = np.linspace(ed_, rad[-1] - .02, K); L = np.minimum(ed_ + (rad[-1] - .02 - ed_) * u, rad); L[0] = ed_; wt = np.diff(z); wt = wt[1:] / (wt[1:] + wt[:-1])
-        for _ in range(1500): L[1:-1] = np.minimum(rad[1:-1], wt * L[:-2] + (1 - wt) * L[2:])                    # pull taut, stay in front of the rock
-        return [tuple(w.d * r_ + w.t * (off * (1 - i)) + Vector((0, 0, zz))) for i, r_, zz in zip(u, L, z)]
-    t = tether(sc, "S6_Tether", line(ex[0])); follow(t, line, ex, 1.2)
+        K = 400; off = (e - w.d * e.dot(w.d) - Vector((0, 0, e.z))).dot(w.t); ed_ = e.dot(w.d); H = -19.6 - e.z
+        z = np.arange(-19.6, e.z + .004, -.005); rad = np.array([min(w.r(off * (-19.6 - zz) / H + dt, zz, 60.) for dt in (-.003, 0, .003)) for zz in z]) - .0025            # heights fixed on the rock, so a contact point stays where it is while the line is paid out
+        zz, rr = np.r_[z, e.z], np.r_[rad, ed_]; rr[0] -= .02; hull = []
+        for q_ in zip(zz, rr):                                                                                    # from the lip down
+            while len(hull) > 1 and (hull[-1][1] - hull[-2][1]) * (hull[-2][0] - q_[0]) >= (q_[1] - hull[-2][1]) * (hull[-2][0] - hull[-1][0]): hull.pop()
+            hull.append(q_)
+        h = np.array(hull)[::-1]; u = np.linspace(0, 1, K) ** 1.6; zu = e.z + H * u; L = np.interp(zu, h[:, 0], h[:, 1])
+        return [tuple(w.d * r_ + w.t * (off * (1 - i)) + Vector((0, 0, zz_))) for i, r_, zz_ in zip(u, L, zu)]
+    t = tether(sc, "S6_Tether", line(ex[0])); follow(t, line, ex, 1.2, sig=0)
     rng = np.random.default_rng(4); m = int(2600 * q); f = rng.uniform(-24, N, m); i = f.clip(0, N).astype(int); side = rng.choice([-1, 1], m); pp = np.array([ex[j] for j in i]); td, dn = np.array(w.t), np.array(w.d)
     pp = pp + td * (side * .101 + rng.uniform(-.022, .022, m))[:, None] + np.array([0, 0, -.17]) - dn * rng.uniform(.0, .02, m)[:, None]; pp[:, 2] -= np.where(f < 0, 0, 0)
     v = -dn * np.abs(rng.normal(.05, .06, m))[:, None] + td * rng.normal(0, .05, m)[:, None]; v[:, 2] = rng.uniform(-.1, .08, m); add_dust(sc, "S6_Grains", pp, v, (f - 1) / FPS, .0004 + .0011 * rng.random(m) ** 6, np.full(m, -999.))

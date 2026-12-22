@@ -124,6 +124,16 @@ if "--fast" not in sys.argv:
         for f_ in range(1, F.SHOTS[nm] + 1, 3) if nm in ("S5_Rim", "S6_Descent", "S7_Cave") else ():
             sc_.frame_set(f_); d_ = bpy.context.evaluated_depsgraph_get(); off.append(float(np.linalg.norm(verts(te_, d_) - np.array(ex_.evaluated_get(d_).matrix_world.translation), axis=1).min()))
         if off: check("Tether", f"{nm}: the line ends at the guide of the moving descender, every third frame", "gap up to 3 mm", f"{max(off) * 1000:.1f} mm at most, {len(off)} frames", max(off) <= .003)
+        if nm == "S6_Descent":
+            pit_ = next(o for o in sc_.objects if o.name.endswith("_Pit")); d_ = bpy.context.evaluated_depsgraph_get(); co_, q4 = verts(pit_, d_), quads(pit_, d_); kb = te_.data.shape_keys.key_blocks
+            q4 = q4[(np.linalg.norm(co_ - np.array(kb["f45"].data[0].co), axis=1) < 3.5)[q4].all(1)]; u_, iv = np.unique(q4, return_inverse=True); bv = BVHTree.FromPolygons(co_[u_].tolist(), iv.reshape(-1, 4).tolist()); gb, clear = [], []
+            for f_ in range(1, F.SHOTS[nm] + 1, 3):
+                P_ = np.array([p_.co for p_ in kb[f"f{f_}"].data]); arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P_, axis=0), axis=1))]; X_ = np.stack([np.interp(np.arange(.02, 2.2, .01), arc, P_[:, i_]) for i_ in range(3)], 1); gap = []
+                for x_ in X_:
+                    out_ = Vector((x_[0], x_[1], 0)).normalized(); h_ = bv.ray_cast(Vector(x_) - out_ * .5, out_); g_ = bv.find_nearest(Vector(x_))[3]; gap.append(-g_ if h_[0] and h_[3] < .5 else g_)
+                gap = np.array(gap) * 1000; T_ = np.diff(X_[::5], axis=0); T_ /= np.linalg.norm(T_, axis=1)[:, None]; bend = np.degrees(np.arccos(np.clip((T_[1:] * T_[:-1]).sum(1), -1, 1))); clear.append(gap.min())
+                gb += [gap[max(0, (i_ + 1) * 5 - 6):(i_ + 1) * 5 + 7].min() for i_ in np.where(bend > 1.5)[0]]
+            check("Tether", "S6_Descent: the loaded line is straight, bends only over rock it touches, and never cuts into it (last 2.2 m)", "gap at every bend up to 5 mm, never negative", f"{min(gb):.1f} to {max(gb):.1f} mm at {len(gb)} bends, smallest gap anywhere {min(clear):.1f} mm", len(gb) > 0 and max(gb) <= 5 and min(clear) >= 0)
         bpy.data.scenes.remove(sc_)
 print(f"{sum(r_[4] for r_ in rows)}/{len(rows)} checks pass, {time.time() - T0:.0f}s")
 rep = next((a_ for a_ in sys.argv[1:] if a_.endswith(".md")), None)
